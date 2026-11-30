@@ -1,7 +1,8 @@
 <UserControl x:Class="AdbToolkit.Views.SysDebugView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:res="clr-namespace:AdbToolkit.Resources">
+             xmlns:res="clr-namespace:AdbToolkit.Resources"
+             xmlns:views="clr-namespace:AdbToolkit.Views">
 
     <!-- 应用级隐式 TextBlock 样式不穿透 UserControl 模板边界，本地补一份保证文字跟随主题 -->
     <UserControl.Resources>
@@ -348,6 +349,10 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <Button Content="{x:Static res:Strings.SysDbg_UndoLastPreset}" Margin="0,2,0,8"
+                                HorizontalAlignment="Left"
+                                Command="{Binding UndoPresetCommand}"
+                                ToolTip="{x:Static res:Strings.SysDbg_UndoLastPresetTooltip}"/>
                         <TextBlock Text="{x:Static res:Strings.SysDbg_RunResultTitle}" Style="{StaticResource CardTitle}" Margin="0,10,0,4"/>
                         <TextBox Text="{Binding TerminalOutput, Mode=OneWay}" IsReadOnly="True"
                                  FontFamily="Consolas" FontSize="11.5"
@@ -426,6 +431,9 @@
                                     <Button Content="{x:Static res:Strings.SysDbg_Read}" Margin="8,0,0,0" Command="{Binding ReadPropFileCommand}"/>
                                     <Button Content="{x:Static res:Strings.SysDbg_PropFileSave}" Style="{StaticResource BtnDanger}" Margin="8,0,0,0"
                                             Command="{Binding SavePropFileCommand}"/>
+                                    <Button Content="{x:Static res:Strings.SysDbg_PropRestore}" Margin="8,0,0,0"
+                                            Command="{Binding RestorePropFileCommand}"
+                                            ToolTip="{x:Static res:Strings.SysDbg_PropRestoreTooltip}"/>
                                 </WrapPanel>
                                 <TextBox Text="{Binding PropFileContent, UpdateSourceTrigger=PropertyChanged}"
                                          FontFamily="Consolas" FontSize="11.5"
@@ -461,14 +469,14 @@
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                              Background="{StaticResource Bg.Sunken}"/>
 
-                    <TextBlock Grid.Row="2" Text="{Binding Status}" Margin="2,8,0,0"
-                               FontSize="11.5" Foreground="{StaticResource Text.Secondary}"/>
                 </Grid>
             </TabItem>
         </TabControl>
 
-        <!-- 页面状态栏 -->
-        <TextBlock Grid.Row="1" Text="{Binding Status}" Margin="2,8,0,0"
-                   FontSize="11.5" Foreground="{StaticResource Text.Secondary}"/>
+        <!-- 页面状态栏（忙碌条 + 结果提示，全部操作共用） -->
+        <StackPanel Grid.Row="1" Margin="2,8,0,0">
+            <views:BusyBar/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource StatusText}"/>
+        </StackPanel>
     </Grid>
 </UserControl>

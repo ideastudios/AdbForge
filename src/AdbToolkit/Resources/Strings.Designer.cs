@@ -1413,6 +1413,15 @@ namespace AdbToolkit.Resources
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string Apps_LoadedCountFallbackFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_LoadedCountFallbackFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string Apps_ApkTooLargeFormat
         {
             get
@@ -6179,6 +6188,782 @@ namespace AdbToolkit.Resources
             get
             {
                 return ResourceManager.GetString("Adb_ScreenshotFailedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Common_Busy
+        {
+            get
+            {
+                return ResourceManager.GetString("Common_Busy", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Common_DeviceChangedReloading
+        {
+            get
+            {
+                return ResourceManager.GetString("Common_DeviceChangedReloading", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Common_DeviceChanged
+        {
+            get
+            {
+                return ResourceManager.GetString("Common_DeviceChanged", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_InstallConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_InstallConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_UninstallConfirmNamedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_UninstallConfirmNamedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_InstallOk
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_InstallOk", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_SearchTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_SearchTooltip", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_ColName
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_ColName", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_ColPerms
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_ColPerms", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_ColDate
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_ColDate", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_ColSize
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_ColSize", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_PullDirConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_PullDirConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_DeleteConfirmDeviceFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_DeleteConfirmDeviceFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_TreeEmpty
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_TreeEmpty", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_InvalidLocalDir
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_InvalidLocalDir", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_RefreshedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_RefreshedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_PickLocalDir
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_PickLocalDir", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Files_Browse
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_Browse", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_StoppedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_StoppedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_ExitWithReasonFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_ExitWithReasonFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_ProcessExitedNoReason
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_ProcessExitedNoReason", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_DeviceSwitched
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_DeviceSwitched", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_ParamChangedHint
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_ParamChangedHint", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_PausedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_PausedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_ScreenCleared
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_ScreenCleared", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_DeviceBufferCleared
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_DeviceBufferCleared", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_RestartConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_RestartConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_PauseDisplay
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_PauseDisplay", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_ClearDeviceBuffer
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_ClearDeviceBuffer", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_SaveFilteredOnly
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_SaveFilteredOnly", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_CopyLine
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_CopyLine", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Logcat_PausedDisplayTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("Logcat_PausedDisplayTooltip", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Screen_RecordingOnOtherDeviceFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Screen_RecordingOnOtherDeviceFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Screen_RecordTimeUp
+        {
+            get
+            {
+                return ResourceManager.GetString("Screen_RecordTimeUp", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Screen_RecordFailedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Screen_RecordFailedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Screen_RecordNoFile
+        {
+            get
+            {
+                return ResourceManager.GetString("Screen_RecordNoFile", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Perf_BattSimulatedNote
+        {
+            get
+            {
+                return ResourceManager.GetString("Perf_BattSimulatedNote", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Perf_EnterValidNumber
+        {
+            get
+            {
+                return ResourceManager.GetString("Perf_EnterValidNumber", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Perf_ForceStoppingFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Perf_ForceStoppingFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_PickImeFirst
+        {
+            get
+            {
+                return ResourceManager.GetString("More_PickImeFirst", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_NotifyDumped
+        {
+            get
+            {
+                return ResourceManager.GetString("More_NotifyDumped", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_ProxyEnter
+        {
+            get
+            {
+                return ResourceManager.GetString("More_ProxyEnter", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_EnterUserName
+        {
+            get
+            {
+                return ResourceManager.GetString("More_EnterUserName", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_PickUserFirst
+        {
+            get
+            {
+                return ResourceManager.GetString("More_PickUserFirst", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_PermEnterBoth
+        {
+            get
+            {
+                return ResourceManager.GetString("More_PermEnterBoth", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_UserRemoveCaption
+        {
+            get
+            {
+                return ResourceManager.GetString("More_UserRemoveCaption", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_UserRemoveConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("More_UserRemoveConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_SideloadTimeout
+        {
+            get
+            {
+                return ResourceManager.GetString("More_SideloadTimeout", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_DeviceLogStartFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("More_DeviceLogStartFailed", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string More_DeviceLogStopFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("More_DeviceLogStopFailed", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_EnterSettingKey
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_EnterSettingKey", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_SettingPutCaption
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_SettingPutCaption", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_SettingPutConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_SettingPutConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_SettingDeleteCaption
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_SettingDeleteCaption", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_SettingDeleteConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_SettingDeleteConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_SettingAlreadyNullFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_SettingAlreadyNullFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_SettingVerifyFailedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_SettingVerifyFailedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PresetUndoHintFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PresetUndoHintFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PresetUnundoableFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PresetUnundoableFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PresetDoneUndoableFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PresetDoneUndoableFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_UndoNothing
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_UndoNothing", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_UndoEntryFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_UndoEntryFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_UndoDoneFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_UndoDoneFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PstorePullZero
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PstorePullZero", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropSwitchDirty
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropSwitchDirty", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropFileConfirmPathFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropFileConfirmPathFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropBackingUp
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropBackingUp", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropBackupSavedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropBackupSavedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropBackupFailedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropBackupFailedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropRemounting
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropRemounting", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropFileVerifyFailedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropFileVerifyFailedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropNoBackup
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropNoBackup", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropRestoreCaption
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropRestoreCaption", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropRestoreConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropRestoreConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropRestore
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropRestore", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropRestored
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropRestored", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_UndoLastPreset
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_UndoLastPreset", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_UndoLastPresetTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_UndoLastPresetTooltip", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string SysDbg_PropRestoreTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("SysDbg_PropRestoreTooltip", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Settings_AdbNotFound
+        {
+            get
+            {
+                return ResourceManager.GetString("Settings_AdbNotFound", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Settings_AdbDetectedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Settings_AdbDetectedFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Settings_AdbPathInvalid
+        {
+            get
+            {
+                return ResourceManager.GetString("Settings_AdbPathInvalid", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Settings_AdbTesting
+        {
+            get
+            {
+                return ResourceManager.GetString("Settings_AdbTesting", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Settings_ClearDeviceConfirmFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Settings_ClearDeviceConfirmFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Update_OpenPageHintFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Update_OpenPageHintFormat", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Update_DownloadCancelled
+        {
+            get
+            {
+                return ResourceManager.GetString("Update_DownloadCancelled", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Update_NoReleasePageKnown
+        {
+            get
+            {
+                return ResourceManager.GetString("Update_NoReleasePageKnown", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string Common_OpenReleasePage
+        {
+            get
+            {
+                return ResourceManager.GetString("Common_OpenReleasePage", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string FirstRun_DevicePrepTitle
+        {
+            get
+            {
+                return ResourceManager.GetString("FirstRun_DevicePrepTitle", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string FirstRun_DevicePrepText
+        {
+            get
+            {
+                return ResourceManager.GetString("FirstRun_DevicePrepText", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string FirstRun_OpenSettings
+        {
+            get
+            {
+                return ResourceManager.GetString("FirstRun_OpenSettings", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string DevMgr_ConnectAddr
+        {
+            get
+            {
+                return ResourceManager.GetString("DevMgr_ConnectAddr", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string DevMgr_PairTarget
+        {
+            get
+            {
+                return ResourceManager.GetString("DevMgr_PairTarget", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string DevMgr_Pair
+        {
+            get
+            {
+                return ResourceManager.GetString("DevMgr_Pair", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string DevMgr_Connect
+        {
+            get
+            {
+                return ResourceManager.GetString("DevMgr_Connect", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string DevMgr_PairNeedBoth
+        {
+            get
+            {
+                return ResourceManager.GetString("DevMgr_PairNeedBoth", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string DevMgr_PairOkNextConnect
+        {
+            get
+            {
+                return ResourceManager.GetString("DevMgr_PairOkNextConnect", resourceCulture);
             }
         }
     }

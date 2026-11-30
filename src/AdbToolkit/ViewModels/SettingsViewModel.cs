@@ -1,33 +1,42 @@
 using System.Diagnostics;
-using System.IO;
-using System.Text;
 using System.Windows;
 using AdbToolkit.Models;
+using System.IO;
+using System.Text;
 using AdbToolkit.Resources;
 using AdbToolkit.Services;
+using AdbToolkit.Views;
 
 namespace AdbToolkit.ViewModels;
 
-/// <summary>通用设置下拉项：Code 为存储值，DisplayName 为本地化显示名。</summary>
+/// <summary>设置选项（主题 / 语言下拉的条目）。</summary>
 public class SettingOption
 {
     public string Code { get; init; } = "";
+
     public string DisplayName { get; init; } = "";
 }
 
 /// <summary>设置页：adb 路径、主题、语言、托盘行为、更新检查、应用缓存清理、关于与隐私。</summary>
-public class SettingsViewModel : ObservableObject
+public class SettingsViewModel : BusyViewModel
 {
+    /// <summary>发现新版时的 Release 页面地址（"打开发布页"用）。</summary>
+    private string? _releasePageUrl;
+
     public SettingsViewModel()
     {
+        Status = "";
+
         BrowseCommand = new RelayCommand(Browse);
         SaveCommand = new RelayCommand(Save);
         TestCommand = new RelayCommand(async () => await RunBusyAsync(TestAsync));
         RefreshCacheCommand = new RelayCommand(RefreshCacheInfo);
         ClearPcCacheCommand = new RelayCommand(async () => await RunBusyAsync(ClearPcCacheAsync));
         ClearDeviceFilesCommand = new RelayCommand(async () => await RunBusyAsync(ClearDeviceFilesAsync));
-        CheckUpdateCommand = new RelayCommand(async () => await RunBusyAsync(CheckUpdateAsync));
+        CheckUpdateCommand = new RelayCommand(async () =>
+            await RunBusyAsync(ct => CheckUpdateAsync(ct), cancellable: true));
         OpenLogsCommand = new RelayCommand(OpenLogs);
+        OpenReleasePageCommand = new RelayCommand(OpenReleasePage);
 
         // 选中项必须引用 ItemsSource 列表中的实例，否则 ComboBox 显示空白
         _selectedTheme = Themes.FirstOrDefault(t => t.Code.Equals(AppSession.Settings.Theme, StringComparison.OrdinalIgnoreCase))
@@ -44,6 +53,7 @@ public class SettingsViewModel : ObservableObject
         set => SetProperty(ref _adbPath, value);
     }
 
+    /// <summary>右侧输出框：adb version 输出等长文本。</summary>
     private string _testResult = "";
     public string TestResult
     {
@@ -75,7 +85,8 @@ public class SettingsViewModel : ObservableObject
             if (!SetProperty(ref _selectedTheme, value)) return;
             AppSession.Settings.Theme = value.Code;
             AppSession.Settings.Save();
-            TestResult = string.Format(Strings.Settings_ThemeRestartFormat, value.DisplayName);
+            ThemeManager.Apply(value.Code);
+            SetStatus(string.Format(Strings.Settings_ThemeRestartFormat, value.DisplayName), StatusKind.Success);
         }
     }
 
@@ -96,7 +107,7 @@ public class SettingsViewModel : ObservableObject
             if (!SetProperty(ref _selectedLanguage, value)) return;
             AppSession.Settings.Language = value.Code;
             AppSession.Settings.Save();
-            TestResult = Strings.Settings_LanguageRestartHint;
+            Status = Strings.Settings_LanguageRestartHint;
         }
     }
 
@@ -144,6 +155,7 @@ public class SettingsViewModel : ObservableObject
     public RelayCommand ClearDeviceFilesCommand { get; }
     public RelayCommand CheckUpdateCommand { get; }
     public RelayCommand OpenLogsCommand { get; }
+    public RelayCommand OpenReleasePageCommand { get; }
 
     private void Browse()
     {
@@ -156,34 +168,65 @@ public class SettingsViewModel : ObservableObject
         if (dialog.ShowDialog() == true) AdbPath = dialog.FileName;
     }
 
+    /// <summary>
+    /// 保存 adb 路径。留空 = 自动探测（与界面说明一致）；填了但文件不存在则不保存，
+    /// 避免一个错误路径让所有页面立刻失效。
+    /// </summary>
     private void Save()
     {
-        AppSession.ApplyAdbPath(AdbPath.Trim());
-        TestResult = string.Format(Strings.Settings_SavedFormat, AppSession.Adb.AdbPath);
+        var path = AdbPath.Trim();
+        if (path.Length == 0)
+        {
+            path = AdbService.DetectAdbPath();
+            if (path == "adb")
+            {
+                SetError(Strings.Settings_AdbNotFound);
+                return;
+            }
+            AdbPath = path;
+            AppSession.ApplyAdbPath(path);
+            SetStatus(string.Format(Strings.Settings_AdbDetectedFormat, path), StatusKind.Success);
+            return;
+        }
+
+        if (!File.Exists(path))
+        {
+            SetError(Strings.Settings_AdbPathInvalid);
+            return;
+        }
+
+        AppSession.ApplyAdbPath(path);
+        SetStatus(string.Format(Strings.Settings_SavedFormat, path), StatusKind.Success);
     }
 
+    /// <summary>检测：只运行该路径下的 adb version，不改动全局设置。</summary>
     private async Task TestAsync()
     {
         var path = AdbPath.Trim();
-        AppSession.ApplyAdbPath(path);
-        var result = await AppSession.Adb.RunAsync("version");
-        TestResult = result.Success
-            ? result.StdOut.Trim()
-            : string.Format(Strings.Settings_TestFailedFormat, result.Combined.Trim());
+        if (path.Length == 0) path = AdbService.DetectAdbPath();
+
+        Status = Strings.Settings_AdbTesting;
+        TestResult = "";
+        var (ok, output) = await AdbService.ProbeVersionAsync(path);
+        TestResult = output;
+        if (ok)
+            SetStatus(string.Format(Strings.Settings_SavedFormat, path), StatusKind.Success);
+        else
+            SetErrorFormat(Strings.Settings_TestFailedFormat, output);
     }
 
-    private async Task CheckUpdateAsync()
+    private async Task CheckUpdateAsync(CancellationToken ct)
     {
         var url = UpdateUrl.Trim();
         if (url.Length == 0)
         {
-            await CheckGitHubUpdateAsync();
+            await CheckGitHubUpdateAsync(ct);
             return;
         }
 
-        TestResult = Strings.Settings_CheckingUpdate;
+        Status = Strings.Settings_CheckingUpdate;
         var result = await UpdateService.CheckAsync(url);
-        TestResult = result.Message;
+        Status = result.Message;
         if (result.HasNewVersion && !string.IsNullOrEmpty(result.DownloadUrl))
         {
             var open = MessageBox.Show(Strings.Settings_OpenDownloadPrompt, Strings.Settings_NewVersionFound,
@@ -193,19 +236,20 @@ public class SettingsViewModel : ObservableObject
     }
 
     /// <summary>默认来源：GitHub Releases（发现新版直接下载安装包）。</summary>
-    private async Task CheckGitHubUpdateAsync()
+    private async Task CheckGitHubUpdateAsync(CancellationToken ct)
     {
-        TestResult = Strings.Update_GitHubChecking;
+        Status = Strings.Update_GitHubChecking;
+        TestResult = "";
         var result = await UpdateService.CheckGitHubAsync();
-        TestResult = result.Message;
+        Status = result.Message;
+        _releasePageUrl = result.PageUrl;
 
         if (!result.HasNewVersion) return;
 
         if (string.IsNullOrEmpty(result.AssetUrl) || string.IsNullOrEmpty(result.AssetName))
         {
-            // Release 未附带安装包：引导打开 Release 页面
-            TestResult = Strings.Update_NoAsset;
-            if (!string.IsNullOrEmpty(result.PageUrl)) UpdateService.OpenDownloadUrl(result.PageUrl);
+            // Release 未附带安装包：提示手动打开发布页（不自动弹浏览器）
+            SetStatus(string.Format(Strings.Update_OpenPageHintFormat, result.PageUrl));
             return;
         }
 
@@ -218,7 +262,7 @@ public class SettingsViewModel : ObservableObject
 
         if (go != MessageBoxResult.Yes)
         {
-            if (!string.IsNullOrEmpty(result.PageUrl)) UpdateService.OpenDownloadUrl(result.PageUrl);
+            SetStatus(string.Format(Strings.Update_OpenPageHintFormat, result.PageUrl));
             return;
         }
 
@@ -231,18 +275,31 @@ public class SettingsViewModel : ObservableObject
                 if (pct != lastPct)
                 {
                     lastPct = pct;
-                    TestResult = string.Format(Strings.Update_DownloadingFormat,
+                    Status = string.Format(Strings.Update_DownloadingFormat,
                         pct, read / 1024.0 / 1024.0, total / 1024.0 / 1024.0);
                 }
-            });
-            TestResult = string.Format(Strings.Update_DownloadedFormat, dest);
+            }, ct);
+            SetStatus(string.Format(Strings.Update_DownloadedFormat, dest), StatusKind.Success);
             Process.Start("explorer.exe", $"/select,\"{dest}\"");
+        }
+        catch (OperationCanceledException)
+        {
+            SetError(Strings.Update_DownloadCancelled);
         }
         catch (Exception ex)
         {
-            TestResult = string.Format(Strings.Update_DownloadFailedFormat, ex.Message);
-            if (!string.IsNullOrEmpty(result.PageUrl)) UpdateService.OpenDownloadUrl(result.PageUrl);
+            SetErrorFormat(Strings.Update_DownloadFailedFormat, ex.Message);
         }
+    }
+
+    private void OpenReleasePage()
+    {
+        if (string.IsNullOrEmpty(_releasePageUrl))
+        {
+            Status = Strings.Update_NoReleasePageKnown;
+            return;
+        }
+        UpdateService.OpenDownloadUrl(_releasePageUrl);
     }
 
     private void OpenLogs()
@@ -258,13 +315,14 @@ public class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            TestResult = string.Format(Strings.Settings_OpenLogsFailedFormat, ex.Message);
+            SetErrorFormat(Strings.Settings_OpenLogsFailedFormat, ex.Message);
         }
     }
 
     // ---------- 应用缓存 ----------
 
-    private void RefreshCacheInfo()
+    /// <summary>刷新缓存统计（页面进入时由视图触发，避免显示过期数字）。</summary>
+    public void RefreshCacheInfo()
     {
         var sb = new StringBuilder();
 
@@ -312,12 +370,12 @@ public class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            TestResult = string.Format(Strings.Common_FailedFormat, ex.Message);
+            SetFailed(ex.Message);
             return;
         }
 
         RefreshCacheInfo();
-        TestResult = Strings.Settings_CacheCleared;
+        SetStatus(Strings.Settings_CacheCleared, StatusKind.Success);
     }
 
     private async Task ClearDeviceFilesAsync()
@@ -325,37 +383,32 @@ public class SettingsViewModel : ObservableObject
         var serial = DeviceStore.SelectedSerial;
         if (serial is null)
         {
-            TestResult = Strings.Common_SelectDeviceFirst;
+            Status = Strings.Common_SelectDeviceFirst;
             return;
         }
 
-        // 本工具会在设备端创建这两类文件（后台日志 / 录屏残留）
+        // 本工具会在设备端创建这两类文件（后台日志 / 录屏残留），删除前列出让用户确认
         var ls = await AppSession.Adb.RunShellAsync(
             "ls /sdcard/adbtoolkit_logcat.txt /sdcard/adbtoolkit_record.mp4 2>/dev/null", serial);
         var names = ls.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(s => s.Trim()).ToList();
         if (names.Count == 0)
         {
-            TestResult = Strings.Settings_NoToolFilesOnDevice;
+            Status = Strings.Settings_NoToolFilesOnDevice;
             return;
         }
 
+        var confirm = ConfirmWindow.Show(Strings.Settings_CacheTitle,
+            string.Format(Strings.Settings_ClearDeviceConfirmFormat, string.Join("\n", names)),
+            Strings.Common_Delete, danger: true);
+        if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+
         var r = await AppSession.Adb.RunShellAsync(
             "rm -f /sdcard/adbtoolkit_logcat.txt /sdcard/adbtoolkit_record.mp4", serial);
-        TestResult = r.Success
-            ? string.Format(Strings.Settings_CleanedDeviceFilesFormat, string.Join("、", names))
-            : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
-    }
-
-    private async Task RunBusyAsync(Func<Task> work)
-    {
-        try
-        {
-            await work();
-        }
-        catch (Exception ex)
-        {
-            TestResult = string.Format(Strings.Common_ErrorFormat, ex.Message);
-        }
+        if (AdbService.ShellFailed(r))
+            SetFailed(r.Combined.Trim());
+        else
+            SetStatus(string.Format(Strings.Settings_CleanedDeviceFilesFormat, string.Join("、", names)),
+                StatusKind.Success);
     }
 }

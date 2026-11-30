@@ -1,31 +1,23 @@
 using System.IO;
-using AdbToolkit.Resources;
 
 namespace AdbToolkit.Services;
 
-/// <summary>通用对话框辅助（WPF 无原生文件夹选择框，用 OpenFileDialog 变体实现）。</summary>
+/// <summary>通用对话框辅助。</summary>
 public static class Dialogs
 {
-    /// <summary>选择文件夹：导航进入目标文件夹后点“打开”。</summary>
+    /// <summary>
+    /// 选择文件夹（.NET 8 自带的 OpenFolderDialog，所见即所选）。取消返回 null。
+    /// </summary>
     public static string? PickFolder(string title, string? initialDir = null)
     {
-        var marker = Strings.Files_FolderPickerMarker;
-        var dlg = new Microsoft.Win32.OpenFileDialog
+        var dlg = new Microsoft.Win32.OpenFolderDialog
         {
             Title = title,
-            CheckFileExists = false,
-            CheckPathExists = true,
-            ValidateNames = false,
-            FileName = marker,
+            Multiselect = false,
         };
         if (!string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir))
             dlg.InitialDirectory = initialDir;
 
-        if (dlg.ShowDialog() != true) return null;
-
-        var path = dlg.FileName;
-        if (path.EndsWith(marker, StringComparison.Ordinal))
-            path = path[..^marker.Length].TrimEnd('\\');
-        return Directory.Exists(path) ? path : null;
+        return dlg.ShowDialog() == true ? dlg.FolderName : null;
     }
 }

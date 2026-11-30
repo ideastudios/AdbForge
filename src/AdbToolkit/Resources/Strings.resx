@@ -122,12 +122,12 @@
   <data name="Settings_ClearPcCache" xml:space="preserve"><value>清除 PC 缓存</value></data>
   <data name="Settings_ClearDeviceFiles" xml:space="preserve"><value>清理设备端文件</value></data>
   <data name="Settings_CacheHelpText" xml:space="preserve"><value>PC 缓存 = 应用名/组件缓存（appmeta.json）+ 临时 APK 文件；设置（adb 路径等）不受影响。设备端文件 = 后台日志（adbtoolkit_logcat.txt）与录屏残留（adbtoolkit_record.mp4）。</value></data>
-  <data name="Settings_TestResultTitle" xml:space="preserve"><value>检测结果</value></data>
+  <data name="Settings_TestResultTitle" xml:space="preserve"><value>输出</value></data>
   <data name="Settings_AppearanceTitle" xml:space="preserve"><value>外观与更新</value></data>
-  <data name="Settings_ThemeLabel" xml:space="preserve"><value>主题（切换后重启应用生效）</value></data>
+  <data name="Settings_ThemeLabel" xml:space="preserve"><value>主题（立即生效）</value></data>
   <data name="Settings_ThemeLight" xml:space="preserve"><value>浅色</value></data>
   <data name="Settings_ThemeDark" xml:space="preserve"><value>深色</value></data>
-  <data name="Settings_ThemeRestartFormat" xml:space="preserve"><value>主题已切换为 {0}，重启应用后生效</value></data>
+  <data name="Settings_ThemeRestartFormat" xml:space="preserve"><value>主题已切换为「{0}」，立即生效</value></data>
   <data name="Settings_LanguageLabel" xml:space="preserve"><value>语言（切换后重启应用生效）</value></data>
   <data name="Settings_LangZh" xml:space="preserve"><value>简体中文</value></data>
   <data name="Settings_LangEn" xml:space="preserve"><value>English</value></data>
@@ -181,7 +181,7 @@
   <data name="DevMgr_PairCode" xml:space="preserve"><value>配对码（Android 11+，可选）</value></data>
   <data name="DevMgr_PairAndConnect" xml:space="preserve"><value>配对并连接</value></data>
   <data name="DevMgr_Disconnect" xml:space="preserve"><value>断开</value></data>
-  <data name="DevMgr_WirelessHint" xml:space="preserve"><value>提示：Android 11+ 的配对端口与连接端口不同，请先在手机「开发者选项 → 无线调试 → 使用配对码配对设备」中查看配对地址填入上方输入框。</value></data>
+  <data name="DevMgr_WirelessHint" xml:space="preserve"><value>Android 11+：先在手机「开发者选项 → 无线调试 → 使用配对码配对设备」里查看配对地址和配对码，点「配对」；成功后再把无线调试页显示的 IP:端口 填到连接地址，点「连接」。</value></data>
   <data name="DevMgr_RebootTitle" xml:space="preserve"><value>重启与模式切换</value></data>
   <data name="DevMgr_RebootSystem" xml:space="preserve"><value>重启系统</value></data>
   <data name="DevMgr_RebootModeSystem" xml:space="preserve"><value>系统</value></data>
@@ -199,13 +199,13 @@
   <data name="Logcat_MinLevel" xml:space="preserve"><value>最低级别</value></data>
   <data name="Logcat_Keyword" xml:space="preserve"><value>关键字</value></data>
   <data name="Logcat_AutoScroll" xml:space="preserve"><value>自动滚动</value></data>
-  <data name="Logcat_Clear" xml:space="preserve"><value>清空</value></data>
+  <data name="Logcat_Clear" xml:space="preserve"><value>清屏</value></data>
   <data name="Logcat_Save" xml:space="preserve"><value>保存...</value></data>
   <data name="Logcat_NotStarted" xml:space="preserve"><value>未开始抓取</value></data>
   <data name="Logcat_ProcessExitedFormat" xml:space="preserve"><value>logcat 进程已退出（code {0}）</value></data>
   <data name="Logcat_CapturingFormat" xml:space="preserve"><value>正在抓取（设备 {0} · buffer {1} · *:{2}）</value></data>
   <data name="Logcat_CapturingOverflowFormat" xml:space="preserve"><value>正在抓取 · 缓冲 {0:N0} 行（屏显过载丢弃 {1:N0} 行）</value></data>
-  <data name="Logcat_CapturingBufferFormat" xml:space="preserve"><value>正在抓取 · 缓冲 {0:N0} 行</value></data>
+  <data name="Logcat_CapturingBufferFormat" xml:space="preserve"><value>正在抓取 · 设备 {0} · 缓冲 {1:N0} 行</value></data>
   <data name="Logcat_Cleared" xml:space="preserve"><value>已清空设备端日志缓冲区</value></data>
   <data name="Logcat_SaveFilter" xml:space="preserve"><value>文本文件 (*.txt)|*.txt|日志文件 (*.log)|*.log</value></data>
   <data name="Logcat_SavedFormat" xml:space="preserve"><value>已保存 {0:N0} 行到 {1}</value></data>
@@ -230,7 +230,8 @@
   <data name="Apps_ColAction" xml:space="preserve"><value>操作</value></data>
   <data name="Apps_LoadingSystemList" xml:space="preserve"><value>正在加载系统应用列表...</value></data>
   <data name="Apps_LoadingThirdPartyList" xml:space="preserve"><value>正在加载第三方应用列表...</value></data>
-  <data name="Apps_LoadedCountFormat" xml:space="preserve"><value>共 {0:N0} 个应用（应用名：右键「获取应用名」或「应用详情」后显示）</value></data>
+  <data name="Apps_LoadedCountFormat" xml:space="preserve"><value>共 {0:N0} 个应用</value></data>
+  <data name="Apps_LoadedCountFallbackFormat" xml:space="preserve"><value>共 {0:N0} 个应用（应用名：右键「获取应用名」或「应用详情」后显示）</value></data>
   <data name="Apps_ApkTooLargeFormat" xml:space="preserve"><value>{0} 的 APK 超过 150MB，跳过解析</value></data>
   <data name="Apps_PullingApkFormat" xml:space="preserve"><value>正在拉取并解析 {0} 的 APK（{1}）...</value></data>
   <data name="Apps_SelectAppFirst" xml:space="preserve"><value>请先选中应用</value></data>
@@ -300,7 +301,7 @@
   <data name="Files_Push" xml:space="preserve"><value>推送</value></data>
   <data name="Files_PushHelp" xml:space="preserve"><value>目标：树中选中的目录 > 选中文件的父目录 > 根目录。文件夹会整个拷入目标下。</value></data>
   <data name="Files_PullTitle" xml:space="preserve"><value>拉取到本机</value></data>
-  <data name="Files_PullTargetHint" xml:space="preserve"><value>拉取对象：树中选中项（未选中则拉取根路径）；双击文件可直接拉取</value></data>
+  <data name="Files_PullTargetHint" xml:space="preserve"><value>拉取对象：树中选中的文件或目录（目录会先确认）；双击文件直接拉取</value></data>
   <data name="Files_LocalDirLabel" xml:space="preserve"><value>本机保存目录</value></data>
   <data name="Files_Pull" xml:space="preserve"><value>拉取</value></data>
   <data name="Files_OpenFolder" xml:space="preserve"><value>打开文件夹</value></data>
@@ -331,7 +332,7 @@
   <data name="Files_PushFailedFormat" xml:space="preserve"><value>推送失败：{0}</value></data>
   <data name="Files_PushDoneFormat" xml:space="preserve"><value>推送完成 → {0}</value></data>
   <data name="Files_FolderPickerMarker" xml:space="preserve"><value>打开此文件夹</value></data>
-  <data name="Files_PickPushFolder" xml:space="preserve"><value>选择要推送的文件夹（进入文件夹后点“打开”）</value></data>
+  <data name="Files_PickPushFolder" xml:space="preserve"><value>选择要推送的文件夹</value></data>
   <data name="Files_NoFolderPicked" xml:space="preserve"><value>未选择文件夹</value></data>
   <data name="Files_PickPushFileTitle" xml:space="preserve"><value>选择要推送的文件</value></data>
   <data name="Files_SelectPullTarget" xml:space="preserve"><value>请先在树中选中要拉取的项</value></data>
@@ -339,7 +340,7 @@
   <data name="Files_PullingFormat" xml:space="preserve"><value>正在拉取 {0} ...</value></data>
   <data name="Files_PulledToFormat" xml:space="preserve"><value>已拉取到 {0}</value></data>
   <data name="Files_PullFailedFormat" xml:space="preserve"><value>拉取失败：{0}</value></data>
-  <data name="Files_PickSaveFolder" xml:space="preserve"><value>选择保存位置（进入目标文件夹后点“打开”）</value></data>
+  <data name="Files_PickSaveFolder" xml:space="preserve"><value>选择保存位置</value></data>
   <data name="Files_NoSaveFolderPicked" xml:space="preserve"><value>未选择保存位置</value></data>
   <data name="Files_NewDirCaption" xml:space="preserve"><value>新建文件夹</value></data>
   <data name="Files_NewDirPromptFormat" xml:space="preserve"><value>将在 {0} 下创建：</value></data>
@@ -616,7 +617,7 @@
   <data name="SysDbg_PresetFreeformLabel" xml:space="preserve"><value>自由窗口</value></data>
   <data name="SysDbg_PresetFreeformDesc" xml:space="preserve"><value>启用自由窗口多窗口 + 强制 Activity 可调大小</value></data>
   <data name="SysDbg_PresetNtpLabel" xml:space="preserve"><value>NTP 服务器</value></data>
-  <data name="SysDbg_PresetNtpDesc" xml:space="preserve"><value>切换 NTP 为国内源（例）</value></data>
+  <data name="SysDbg_PresetNtpDesc" xml:space="preserve"><value>把 NTP 服务器切换为国内源（cn.ntp.org.cn），点击即写入</value></data>
   <data name="SysDbg_PresetLandscapeLabel" xml:space="preserve"><value>横屏</value></data>
   <data name="SysDbg_PresetLandscapeDesc" xml:space="preserve"><value>强制横屏（user_rotation=1）</value></data>
   <data name="SysDbg_PresetPortraitLabel" xml:space="preserve"><value>竖屏</value></data>
@@ -789,5 +790,114 @@
   <data name="Adb_CannotStartFormat" xml:space="preserve"><value>无法启动 adb：{0}（可在「设置」页修改 adb.exe 路径）</value></data>
   <data name="Adb_ListDirFailedFormat" xml:space="preserve"><value>读取目录失败：{0}</value></data>
   <data name="Adb_ScreenshotFailedFormat" xml:space="preserve"><value>截图失败：{0}</value></data>
+  <data name="Common_Busy" xml:space="preserve"><value>处理中…</value></data>
+  <data name="Common_DeviceChangedReloading" xml:space="preserve"><value>设备已切换，正在重新加载…</value></data>
+  <data name="Common_DeviceChanged" xml:space="preserve"><value>设备已切换，请重新操作</value></data>
+  <data name="Apps_InstallConfirmFormat" xml:space="preserve"><value>安装选中的 {0} 个 APK？</value></data>
+  <data name="Apps_UninstallConfirmNamedFormat" xml:space="preserve"><value>确定要卸载「{0}」（{1}）吗？</value></data>
+  <data name="Apps_InstallOk" xml:space="preserve"><value>安装</value></data>
+  <data name="Apps_SearchTooltip" xml:space="preserve"><value>按应用名或包名搜索</value></data>
+  <data name="Files_ColName" xml:space="preserve"><value>名称</value></data>
+  <data name="Files_ColPerms" xml:space="preserve"><value>权限</value></data>
+  <data name="Files_ColDate" xml:space="preserve"><value>修改时间</value></data>
+  <data name="Files_ColSize" xml:space="preserve"><value>大小</value></data>
+  <data name="Files_PullDirConfirmFormat" xml:space="preserve"><value>将 {0} 整个拉取到 {1} ？</value></data>
+  <data name="Files_DeleteConfirmDeviceFormat" xml:space="preserve"><value>确定删除设备 {2} 上的{0} {1} 吗？
+目录会递归删除，无法恢复。</value></data>
+  <data name="Files_TreeEmpty" xml:space="preserve"><value>当前目录为空或不可读。可右键刷新，或在上方更换根路径。</value></data>
+  <data name="Files_InvalidLocalDir" xml:space="preserve"><value>本机保存目录无效，请填写一个已存在的文件夹</value></data>
+  <data name="Files_RefreshedFormat" xml:space="preserve"><value>已刷新 {0}（{1} 项）</value></data>
+  <data name="Files_PickLocalDir" xml:space="preserve"><value>选择本机保存目录</value></data>
+  <data name="Files_Browse" xml:space="preserve"><value>浏览...</value></data>
+  <data name="Logcat_StoppedFormat" xml:space="preserve"><value>已停止抓取，共缓冲 {0:N0} 行</value></data>
+  <data name="Logcat_ExitWithReasonFormat" xml:space="preserve"><value>logcat 进程已退出：{0}</value></data>
+  <data name="Logcat_ProcessExitedNoReason" xml:space="preserve"><value>logcat 进程意外退出（未返回原因），可重新开始抓取</value></data>
+  <data name="Logcat_DeviceSwitched" xml:space="preserve"><value>设备已切换，抓取已停止</value></data>
+  <data name="Logcat_ParamChangedHint" xml:space="preserve"><value>缓冲区 / 级别已修改，重新「开始抓取」后生效</value></data>
+  <data name="Logcat_PausedFormat" xml:space="preserve"><value>已暂停显示 · 缓冲 {0:N0} 行（取消勾选「暂停显示」继续）</value></data>
+  <data name="Logcat_ScreenCleared" xml:space="preserve"><value>已清空本机列表（设备端缓冲不受影响）</value></data>
+  <data name="Logcat_DeviceBufferCleared" xml:space="preserve"><value>已清除设备端 logcat 缓冲区</value></data>
+  <data name="Logcat_RestartConfirmFormat" xml:space="preserve"><value>重新开始将清空当前日志（{0:N0} 行）。
+需要保留请先「保存」。</value></data>
+  <data name="Logcat_PauseDisplay" xml:space="preserve"><value>暂停显示</value></data>
+  <data name="Logcat_ClearDeviceBuffer" xml:space="preserve"><value>清设备缓冲</value></data>
+  <data name="Logcat_SaveFilteredOnly" xml:space="preserve"><value>仅保存筛选结果</value></data>
+  <data name="Logcat_CopyLine" xml:space="preserve"><value>复制整行</value></data>
+  <data name="Logcat_PausedDisplayTooltip" xml:space="preserve"><value>暂停往列表里加行；进程与缓冲照常，取消勾选后刷新</value></data>
+  <data name="Screen_RecordingOnOtherDeviceFormat" xml:space="preserve"><value>录屏仍在设备 {0} 上进行（已切换当前选中设备）</value></data>
+  <data name="Screen_RecordTimeUp" xml:space="preserve"><value>录屏到时结束，正在拉取视频…</value></data>
+  <data name="Screen_RecordFailedFormat" xml:space="preserve"><value>录屏已退出（code {0}），未生成视频。可检查分辨率参数或设备存储</value></data>
+  <data name="Screen_RecordNoFile" xml:space="preserve"><value>设备上没有找到录屏文件</value></data>
+  <data name="Perf_BattSimulatedNote" xml:space="preserve"><value>⚡ 模拟状态中（点「恢复」还原真实电量）</value></data>
+  <data name="Perf_EnterValidNumber" xml:space="preserve"><value>请填写 1-100 的电量数字</value></data>
+  <data name="Perf_ForceStoppingFormat" xml:space="preserve"><value>正在强停 {0}（确保首次启动为冷启动）…</value></data>
+  <data name="More_PickImeFirst" xml:space="preserve"><value>请先选择要切换的输入法</value></data>
+  <data name="More_NotifyDumped" xml:space="preserve"><value>已加载当前通知（截断显示）</value></data>
+  <data name="More_ProxyEnter" xml:space="preserve"><value>请填写代理地址，如 127.0.0.1:8888</value></data>
+  <data name="More_EnterUserName" xml:space="preserve"><value>请填写新用户名</value></data>
+  <data name="More_PickUserFirst" xml:space="preserve"><value>请先在列表中选中要删除的用户</value></data>
+  <data name="More_PermEnterBoth" xml:space="preserve"><value>请填写包名和权限名</value></data>
+  <data name="More_UserRemoveCaption" xml:space="preserve"><value>删除用户</value></data>
+  <data name="More_UserRemoveConfirmFormat" xml:space="preserve"><value>确定删除用户 {0} 吗？
+该用户的全部数据会被一并删除，无法恢复。</value></data>
+  <data name="More_SideloadTimeout" xml:space="preserve"><value>等待设备进入 Sideload 模式超时（90 秒），已取消</value></data>
+  <data name="More_DeviceLogStartFailed" xml:space="preserve"><value>后台日志未能启动（设备可能不支持 nohup）</value></data>
+  <data name="More_DeviceLogStopFailed" xml:space="preserve"><value>设备上仍有 logcat 进程在运行</value></data>
+  <data name="SysDbg_EnterSettingKey" xml:space="preserve"><value>请填写设置项的 key</value></data>
+  <data name="SysDbg_SettingPutCaption" xml:space="preserve"><value>写入系统设置</value></data>
+  <data name="SysDbg_SettingPutConfirmFormat" xml:space="preserve"><value>写入 {0}？
+当前值：{1}
+将改为：{2}</value></data>
+  <data name="SysDbg_SettingDeleteCaption" xml:space="preserve"><value>删除系统设置</value></data>
+  <data name="SysDbg_SettingDeleteConfirmFormat" xml:space="preserve"><value>删除 {0}？
+当前值：{1}</value></data>
+  <data name="SysDbg_SettingAlreadyNullFormat" xml:space="preserve"><value>{0} 本来就不存在（null），无需删除</value></data>
+  <data name="SysDbg_SettingVerifyFailedFormat" xml:space="preserve"><value>写入后回读不符：{0} 当前为 {1}</value></data>
+  <data name="SysDbg_PresetUndoHintFormat" xml:space="preserve"><value>已记录 {0} 项原值，可用「撤销上次预设」还原。</value></data>
+  <data name="SysDbg_PresetUnundoableFormat" xml:space="preserve"><value>（{0} 条命令不含原值记录，无法自动撤销）</value></data>
+  <data name="SysDbg_PresetDoneUndoableFormat" xml:space="preserve"><value>预设「{0}」已执行，可撤销</value></data>
+  <data name="SysDbg_UndoNothing" xml:space="preserve"><value>没有可撤销的预设记录</value></data>
+  <data name="SysDbg_UndoEntryFormat" xml:space="preserve"><value>已还原 {0} → {1}</value></data>
+  <data name="SysDbg_UndoDoneFormat" xml:space="preserve"><value>撤销完成：{0}/{1} 项</value></data>
+  <data name="SysDbg_PstorePullZero" xml:space="preserve"><value>一个 pstore 文件都没拉到（可能已被系统清理）</value></data>
+  <data name="SysDbg_PropSwitchDirty" xml:space="preserve"><value>切换文件将丢弃未保存的修改，继续？</value></data>
+  <data name="SysDbg_PropFileConfirmPathFormat" xml:space="preserve"><value>将把编辑器内容写入设备上的 {0}。
+写错可能导致设备无法开机，仅在调试机 / root 机上操作。
+写回前会先把当前文件备份到电脑。</value></data>
+  <data name="SysDbg_PropBackingUp" xml:space="preserve"><value>正在把设备上的原文件备份到电脑…</value></data>
+  <data name="SysDbg_PropBackupSavedFormat" xml:space="preserve"><value>原文件已备份到电脑：{0}</value></data>
+  <data name="SysDbg_PropBackupFailedFormat" xml:space="preserve"><value>备份失败，已取消写回：{0}</value></data>
+  <data name="SysDbg_PropRemounting" xml:space="preserve"><value>正在 root / remount…</value></data>
+  <data name="SysDbg_PropFileVerifyFailedFormat" xml:space="preserve"><value>写回后大小不符（设备上 {0} 字节），请重新读取核对</value></data>
+  <data name="SysDbg_PropNoBackup" xml:space="preserve"><value>没有可用的电脑端备份（先成功写回一次才会有）</value></data>
+  <data name="SysDbg_PropRestoreCaption" xml:space="preserve"><value>还原 build.prop</value></data>
+  <data name="SysDbg_PropRestoreConfirmFormat" xml:space="preserve"><value>把电脑备份推回设备覆盖 {0}？
+备份文件：{1}</value></data>
+  <data name="SysDbg_PropRestore" xml:space="preserve"><value>还原</value></data>
+  <data name="SysDbg_PropRestored" xml:space="preserve"><value>已从电脑备份还原</value></data>
+  <data name="SysDbg_UndoLastPreset" xml:space="preserve"><value>撤销上次预设</value></data>
+  <data name="SysDbg_UndoLastPresetTooltip" xml:space="preserve"><value>把上次预设改过的 settings 键还原为执行前的值</value></data>
+  <data name="SysDbg_PropRestoreTooltip" xml:space="preserve"><value>把上次写回前拉到电脑的原文件推回设备</value></data>
+  <data name="Settings_AdbNotFound" xml:space="preserve"><value>没有探测到 adb。请填写 adb.exe 路径，或把 platform-tools 放到程序目录</value></data>
+  <data name="Settings_AdbDetectedFormat" xml:space="preserve"><value>未填写路径，已自动探测并使用：{0}</value></data>
+  <data name="Settings_AdbPathInvalid" xml:space="preserve"><value>填写的 adb 路径不存在，已放弃保存</value></data>
+  <data name="Settings_AdbTesting" xml:space="preserve"><value>正在检测 adb（不改动当前设置）…</value></data>
+  <data name="Settings_ClearDeviceConfirmFormat" xml:space="preserve"><value>删除设备上的工具生成文件？
+{0}</value></data>
+  <data name="Update_OpenPageHintFormat" xml:space="preserve"><value>Release 页面：{0}（点「打开发布页」打开）</value></data>
+  <data name="Update_DownloadCancelled" xml:space="preserve"><value>下载已取消，未完成的文件已删除</value></data>
+  <data name="Update_NoReleasePageKnown" xml:space="preserve"><value>先执行一次「检查更新」才有发布页地址</value></data>
+  <data name="Common_OpenReleasePage" xml:space="preserve"><value>打开发布页</value></data>
+  <data name="FirstRun_DevicePrepTitle" xml:space="preserve"><value>③ 手机端准备（新用户最常见卡点）</value></data>
+  <data name="FirstRun_DevicePrepText" xml:space="preserve"><value>· 手机打开「开发者选项」→ 开启「USB 调试」
+· 用数据线连接后，手机会弹「允许 USB 调试吗？」→ 勾选「一律允许」并确定
+· 连不上时在开发者选项里点「撤销 USB 调试授权」后重插一次</value></data>
+  <data name="FirstRun_OpenSettings" xml:space="preserve"><value>打开设置…</value></data>
+  <data name="DevMgr_ConnectAddr" xml:space="preserve"><value>连接地址（IP:连接端口，无线调试页显示的端口）</value></data>
+  <data name="DevMgr_PairTarget" xml:space="preserve"><value>配对地址（IP:配对端口，配对弹窗显示的端口，与连接端口不同）</value></data>
+  <data name="DevMgr_Pair" xml:space="preserve"><value>配对</value></data>
+  <data name="DevMgr_Connect" xml:space="preserve"><value>连接</value></data>
+  <data name="DevMgr_PairNeedBoth" xml:space="preserve"><value>配对需要同时填写配对地址和配对码</value></data>
+  <data name="DevMgr_PairOkNextConnect" xml:space="preserve"><value>配对成功 → 请在上方填「连接地址」后点「连接」</value></data>
   <!-- NEW-ENTRIES -->
 </root>

@@ -1,19 +1,62 @@
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using AdbToolkit.Models;
+using AdbToolkit.Resources;
 using AdbToolkit.ViewModels;
 
 namespace AdbToolkit.Views;
 
 public partial class AppsView : UserControl
 {
+    /// <summary>可排序列的列头文案（列的 Tag 即 AppInfo 的属性名）。</summary>
+    private static readonly Dictionary<string, string> SortableHeaders = new()
+    {
+        [nameof(AppInfo.Label)] = Strings.Apps_ColAppName,
+        [nameof(AppInfo.Package)] = Strings.DevMgr_Package,
+        [nameof(AppInfo.ApkPath)] = Strings.Apps_ColApkPath,
+    };
+
     public AppsView()
     {
         InitializeComponent();
+        // 首次进入自动加载一次；设备切换后的重载由 ViewModel 自己处理
+        Loaded += async (_, _) =>
+        {
+            if (Vm != null) await Vm.LoadOnNavigateAsync();
+        };
     }
 
     private AppsViewModel? Vm => DataContext as AppsViewModel;
+
+    /// <summary>点击列头排序：首次升序，再点切换升 / 降序。</summary>
+    private void GridViewColumnHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (e.Source is not GridViewColumnHeader { Column: { } column } || Vm == null) return;
+
+        // GridViewColumn 没有 Tag，按列头文案（去掉排序箭头）反查属性名
+        var headerText = (column.Header as string)?.TrimEnd('▲', '▼', ' ') ?? "";
+        var property = SortableHeaders.FirstOrDefault(kv => kv.Value == headerText).Key;
+        if (property is null) return;
+
+        var view = Vm.AppsView;
+        var ascending = view.SortDescriptions.FirstOrDefault(d => d.PropertyName == property).Direction
+                        != ListSortDirection.Ascending;
+        view.SortDescriptions.Clear();
+        view.SortDescriptions.Add(new SortDescription(property,
+            ascending ? ListSortDirection.Ascending : ListSortDirection.Descending));
+
+        foreach (var c in ((GridView)AppsList.View).Columns)
+        {
+            var text = (c.Header as string)?.TrimEnd('▲', '▼', ' ') ?? "";
+            if (!SortableHeaders.ContainsValue(text)) continue;
+            c.Header = ReferenceEquals(c, column) ? text + (ascending ? " ▲" : " ▼") : text;
+        }
+    }
 
     private static ListViewItem? FindListViewItem(DependencyObject? source)
     {

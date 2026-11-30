@@ -114,7 +114,8 @@ dotnet run --project src/AdbToolkit
 <summary><b>📦 应用管理</b></summary>
 
 - 刷新列表 → 搜索应用 → 右键提取 APK / 查看详情（权限、四大组件）
-- 「获取应用名」会拉取 APK 并解析 manifest 显示真实应用名（有本地缓存）
+- 应用名随列表自动加载：内置的设备端 helper 直接向系统 PackageManager 取已解析好的名称（按手机当前语言，秒级，不拉取 APK）
+- 「获取应用名」与详情同样走 helper；helper 不可用的机型上自动回退为拉取 APK 解析 manifest（有本地缓存）
 - 卸载支持保留数据；预装应用可「显示系统应用」后停用（免 root）
 
 </details>
@@ -185,6 +186,7 @@ powershell -ExecutionPolicy Bypass -File scripts/publish.ps1 -Version 0.2.0
 | `scripts/make-icon.ps1` | 重新生成应用图标（ICO / PNG） |
 | `scripts/make-banner.ps1` | 重新生成 README 顶部 Banner |
 | `scripts/capture-ui.ps1` | 截取运行中的应用窗口到 `docs/images/` |
+| `tools/device-helper/build.ps1` | 编译设备端应用信息 helper（`AppInfoHelper.java` → 内置的 `appinfo-helper.jar`，需要 JDK 与 Android SDK build-tools） |
 
 
 ## 🤝 贡献

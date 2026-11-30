@@ -21,12 +21,20 @@ public class DeviceManagerViewModel : ObservableObject
         }
     }
 
-    /// <summary>无线连接目标，形如 192.168.11.148:5555。</summary>
+    /// <summary>无线连接目标，形如 192.168.11.148:5555（无线调试页显示的端口）。</summary>
     private string _connectTarget = "";
     public string ConnectTarget
     {
         get => _connectTarget;
         set => SetProperty(ref _connectTarget, value);
+    }
+
+    /// <summary>配对目标（「使用配对码配对设备」弹窗显示的 IP:配对端口），与连接端口不同。</summary>
+    private string _pairTarget = "";
+    public string PairTarget
+    {
+        get => _pairTarget;
+        set => SetProperty(ref _pairTarget, value);
     }
 
     /// <summary>Android 11+ 无线配对码（可选）。</summary>
@@ -60,11 +68,14 @@ public class DeviceManagerViewModel : ObservableObject
     public DeviceManagerViewModel()
     {
         ConnectCommand = new RelayCommand(async () => await RunBusyAsync(ConnectAsync));
+        PairCommand = new RelayCommand(async () => await RunBusyAsync(PairAsync));
         DisconnectCommand = new RelayCommand(async () => await RunBusyAsync(DisconnectAsync));
         RebootCommand = new RelayCommand(async () => await RunBusyAsync(() => RebootAsync("")));
         RecoveryCommand = new RelayCommand(async () => await RunBusyAsync(() => RebootAsync("recovery")));
         BootloaderCommand = new RelayCommand(async () => await RunBusyAsync(() => RebootAsync("bootloader")));
     }
+
+    public RelayCommand PairCommand { get; }
 
     private async Task RunBusyAsync(Func<Task> work)
     {
@@ -93,18 +104,27 @@ public class DeviceManagerViewModel : ObservableObject
             return;
         }
 
-        ResultText = "";
-        if (!string.IsNullOrWhiteSpace(PairCode))
+        var r = await AppSession.Adb.RunAsync($"connect {target}");
+        ResultText = string.Format(Strings.DevMgr_ConnectResultFormat, r.Combined.Trim());
+    }
+
+    /// <summary>配对：单独打到配对地址（IP:配对端口），成功后再点「连接」。</summary>
+    private async Task PairAsync()
+    {
+        var target = PairTarget.Trim();
+        var code = PairCode.Trim();
+        if (target.Length == 0 || code.Length == 0)
         {
-            // 注意：Android 11+ 无线调试的配对端口与连接端口不同，
-            // 需在手机「开发者选项 → 无线调试 → 使用配对码配对设备」中查看实际端口后填入目标框
-            var pair = await AppSession.Adb.RunAsync($"pair {target} {PairCode.Trim()}");
-            ResultText += string.Format(Strings.DevMgr_PairResultFormat, pair.Combined.Trim())
-                          + Environment.NewLine;
+            ResultText = Strings.DevMgr_PairNeedBoth;
+            return;
         }
 
-        var r = await AppSession.Adb.RunAsync($"connect {target}");
-        ResultText += string.Format(Strings.DevMgr_ConnectResultFormat, r.Combined.Trim());
+        ResultText = "";
+        var pair = await AppSession.Adb.RunAsync($"pair {target} {code}");
+        ResultText = string.Format(Strings.DevMgr_PairResultFormat, pair.Combined.Trim());
+        // 配对成功时提示下一步
+        if (pair.Combined.Contains("ok", StringComparison.OrdinalIgnoreCase))
+            ResultText += Environment.NewLine + Strings.DevMgr_PairOkNextConnect;
     }
 
     private async Task DisconnectAsync()

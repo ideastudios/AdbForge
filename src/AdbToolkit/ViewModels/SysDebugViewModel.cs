@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using AdbToolkit.Models;
 using AdbToolkit.Resources;
@@ -10,29 +11,18 @@ using AdbToolkit.Services;
 namespace AdbToolkit.ViewModels;
 
 /// <summary>系统调试页：Settings 浏览器、getprop、Intent 构造器、调试预设、SELinux/刷机、终端。</summary>
-public class SysDebugViewModel : ObservableObject
+public partial class SysDebugViewModel : BusyViewModel
 {
     public SysDebugViewModel()
     {
         Namespaces = new List<string> { "system", "secure", "global" };
+        Status = Strings.More_Ready;
 
         SearchSettingsCommand = new RelayCommand(async () => await RunBusyAsync(SearchSettingsAsync));
         GetSettingCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
-            SettingValue = (await RunShell($"settings get {SelectedNamespace} {SettingKey.Trim()}")).StdOut.Trim()));
-        PutSettingCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
-        {
-            var r = await RunShell($"settings put {SelectedNamespace} {SettingKey.Trim()} {Quote(SettingValue.Trim())}");
-            Status = r.Success
-                ? string.Format(Strings.SysDbg_SettingWrittenFormat, SettingKey, SettingValue)
-                : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
-        }));
-        DeleteSettingCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
-        {
-            var r = await RunShell($"settings delete {SelectedNamespace} {SettingKey.Trim()}");
-            Status = r.Success
-                ? string.Format(Strings.SysDbg_SettingDeletedFormat, SettingKey)
-                : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
-        }));
+            SettingValue = (await RunShell($"settings get {SelectedNamespace} {AdbService.ShellArg(SettingKey.Trim())}")).StdOut.Trim()));
+        PutSettingCommand = new RelayCommand(async () => await RunBusyAsync(PutSettingAsync));
+        DeleteSettingCommand = new RelayCommand(async () => await RunBusyAsync(DeleteSettingAsync));
 
         RefreshPropsCommand = new RelayCommand(async () => await RunBusyAsync(LoadPropsAsync));
 
@@ -43,10 +33,11 @@ public class SysDebugViewModel : ObservableObject
             if (p is not string action || action.Length == 0) return;
             await RunBusyAsync(async () =>
             {
-                var r = await RunShell($"am start -a {action}");
-                Status = r.Success
-                    ? string.Format(Strings.SysDbg_OpenedFormat, action)
-                    : string.Format(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+                var r = await RunShell($"am start -a {AdbService.ShellArg(action)}");
+                if (AdbService.ShellFailed(r))
+                    SetErrorFormat(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+                else
+                    SetStatus(string.Format(Strings.SysDbg_OpenedFormat, action), StatusKind.Success);
             });
         });
         OpenAppDetailsByPackageCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
@@ -54,16 +45,18 @@ public class SysDebugViewModel : ObservableObject
             var pkg = SettingsPkgInput.Trim();
             if (pkg.Length == 0) { Status = Strings.SysDbg_EnterPackage; return; }
             var r = await RunShell(
-                $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d \"package:{pkg}\"");
-            Status = r.Success
-                ? string.Format(Strings.Main_OpenedAppDetailsFormat, pkg)
-                : string.Format(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+                $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{AdbService.ShellArg(pkg)}");
+            if (AdbService.ShellFailed(r))
+                SetErrorFormat(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+            else
+                SetStatus(string.Format(Strings.Main_OpenedAppDetailsFormat, pkg), StatusKind.Success);
         }));
 
         ApplyPresetCommand = new RelayCommand(async p =>
         {
-            if (p is PresetItem item) await RunBusyAsync(() => ApplyPresetAsync(item));
+            if (p is PresetItem item) await RunBusyAsync(ct => ApplyPresetAsync(item, ct));
         });
+        UndoPresetCommand = new RelayCommand(async () => await RunBusyAsync(UndoPresetAsync));
 
         GetEnforceCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
@@ -73,23 +66,102 @@ public class SysDebugViewModel : ObservableObject
         }));
         SetEnforceCommand = new RelayCommand(async p =>
         {
-            if (MessageBox.Show(Strings.SysDbg_SelinuxConfirm,
-                    Strings.SysDbg_ConfirmCaption, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var permissive = p as string == "0";
-            var r = await RunShell($"setenforce {(permissive ? 0 : 1)}");
-            EnforceState = r.Success ? (permissive ? "Permissive" : "Enforcing") : Strings.SysDbg_UnknownState;
-            Status = r.Success
-                ? string.Format(Strings.SysDbg_SelinuxSwitchedFormat, EnforceState)
-                : string.Format(Strings.SysDbg_FailedRootFormat, r.Combined.Trim());
+            await RunBusyAsync(async () =>
+            {
+                var confirm = Views.ConfirmWindow.Show(Strings.SysDbg_ConfirmCaption,
+                    Strings.SysDbg_SelinuxConfirm, danger: true);
+                if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+
+                var permissive = p as string == "0";
+                var r = await RunShell($"setenforce {(permissive ? 0 : 1)}");
+                if (AdbService.ShellFailed(r))
+                {
+                    EnforceState = Strings.SysDbg_UnknownState;
+                    SetErrorFormat(Strings.SysDbg_FailedRootFormat, r.Combined.Trim());
+                    return;
+                }
+                EnforceState = permissive ? "Permissive" : "Enforcing";
+                SetStatus(string.Format(Strings.SysDbg_SelinuxSwitchedFormat, EnforceState), StatusKind.Success);
+            });
         });
 
         PersistAdbCommand = new RelayCommand(async () => await RunBusyAsync(PersistAdbAsync));
         ListPstoreCommand = new RelayCommand(async () => await RunBusyAsync(ListPstoreAsync));
         PullPstoreCommand = new RelayCommand(async () => await RunBusyAsync(PullPstoreAsync));
-        ReadPropFileCommand = new RelayCommand(async () => await RunBusyAsync(ReadPropFileAsync));
-        SavePropFileCommand = new RelayCommand(async () => await RunBusyAsync(SavePropFileAsync));
+        ReadPropFileCommand = new RelayCommand(async () =>
+            await RunBusyAsync(ct => ReadPropFileAsync(PropFilePath.Trim(), ct), cancellable: true));
+        SavePropFileCommand = new RelayCommand(async () =>
+            await RunBusyAsync(ct => SavePropFileAsync(ct), cancellable: true));
+        RestorePropFileCommand = new RelayCommand(async () =>
+            await RunBusyAsync(ct => RestorePropFileAsync(ct), cancellable: true));
 
         RunTerminalCommand = new RelayCommand(async () => await RunBusyAsync(RunTerminalAsync));
+
+        // 换设备后属性 / 设置 / SELinux / 属性文件都是旧设备的，清掉重载
+        DeviceStore.SelectionChanged += (oldSerial, newSerial) =>
+        {
+            if (oldSerial == newSerial) return;
+            _allProps = new();
+            _loadedSerial = null;
+            _propLoadedPath = null;
+            Props.Clear();
+            SettingsItems.Clear();
+            EnforceState = "";
+            PropFileContent = "";
+            OnPropertyChanged(nameof(PropSearch));
+            if (oldSerial is null) return;
+            Status = Strings.Common_DeviceChanged;
+        };
+    }
+
+    /// <summary>确认框（便于 _keepKind 的状态赋值写法统一）。</summary>
+    private async Task PutSettingAsync()
+    {
+        var key = SettingKey.Trim();
+        if (key.Length == 0) { Status = Strings.SysDbg_EnterSettingKey; return; }
+        var ns = SelectedNamespace;
+        var newValue = SettingValue.Trim();
+
+        // 先读当前值，确认框里展示"原值 → 新值"
+        var old = (await RunShell($"settings get {ns} {AdbService.ShellArg(key)}")).StdOut.Trim();
+        if (old.Length == 0) old = "null";
+        var confirm = Views.ConfirmWindow.Show(Strings.SysDbg_SettingPutCaption,
+            string.Format(Strings.SysDbg_SettingPutConfirmFormat, $"{ns}/{key}", old,
+                newValue.Length == 0 ? "(空)" : newValue));
+        if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+
+        var r = await RunShell($"settings put {ns} {AdbService.ShellArg(key)} {AdbService.ShellArg(newValue)}");
+        // 回读确认真的写进去了
+        var back = (await RunShell($"settings get {ns} {AdbService.ShellArg(key)}")).StdOut.Trim();
+        if (AdbService.ShellFailed(r) || back != newValue)
+            SetErrorFormat(Strings.SysDbg_SettingVerifyFailedFormat, key, back);
+        else
+            SetStatus(string.Format(Strings.SysDbg_SettingWrittenFormat, key, newValue), StatusKind.Success);
+    }
+
+    private async Task DeleteSettingAsync()
+    {
+        var key = SettingKey.Trim();
+        if (key.Length == 0) { Status = Strings.SysDbg_EnterSettingKey; return; }
+        var ns = SelectedNamespace;
+
+        var old = (await RunShell($"settings get {ns} {AdbService.ShellArg(key)}")).StdOut.Trim();
+        if (old.Length == 0 || old == "null")
+        {
+            Status = string.Format(Strings.SysDbg_SettingAlreadyNullFormat, $"{ns}/{key}");
+            return;
+        }
+        var confirm = Views.ConfirmWindow.Show(Strings.SysDbg_SettingDeleteCaption,
+            string.Format(Strings.SysDbg_SettingDeleteConfirmFormat, $"{ns}/{key}", old),
+            Strings.Common_Delete, danger: true);
+        if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+
+        var r = await RunShell($"settings delete {ns} {AdbService.ShellArg(key)}");
+        var back = (await RunShell($"settings get {ns} {AdbService.ShellArg(key)}")).StdOut.Trim();
+        if (AdbService.ShellFailed(r) || back == old)
+            SetErrorFormat(Strings.SysDbg_SettingVerifyFailedFormat, key, back);
+        else
+            SetStatus(string.Format(Strings.SysDbg_SettingDeletedFormat, key), StatusKind.Success);
     }
 
     public record PresetItem(string Label, string Description, string[] Commands);
@@ -185,7 +257,9 @@ public class SysDebugViewModel : ObservableObject
     }
 
     /// <summary>右键「修改值...」：弹窗输入新值 → setprop → 回读校验并更新列表。</summary>
-    public async Task EditSelectedPropAsync()
+    public Task EditSelectedPropAsync() => RunBusyAsync(EditSelectedPropCoreAsync);
+
+    private async Task EditSelectedPropCoreAsync()
     {
         var sel = SelectedProp;
         if (sel is not { } prop || prop.Key.Length == 0)
@@ -209,15 +283,13 @@ public class SysDebugViewModel : ObservableObject
         if (dlg.ShowDialog() != true) return;
         var newVal = dlg.PropValue;
 
-        // 空值需要显式空串参数；含空格要加引号
-        var valueArg = newVal.Length == 0 ? "\"\""
-            : newVal.Contains(' ') ? $"\"{newVal}\""
-            : newVal;
+        // 空值需要显式空串参数；值统一转义，防止 & ; 等字符被设备端 shell 解释
+        var valueArg = newVal.Length == 0 ? "''" : AdbService.ShellArg(newVal);
 
-        var r = await RunShell($"setprop {prop.Key} {valueArg}");
-        if (!r.Success)
+        var r = await RunShell($"setprop {AdbService.ShellArg(prop.Key)} {valueArg}");
+        if (AdbService.ShellFailed(r))
         {
-            Status = string.Format(Strings.SysDbg_SetpropFailedFormat, r.Combined.Trim());
+            SetErrorFormat(Strings.SysDbg_SetpropFailedFormat, r.Combined.Trim());
             return;
         }
 
@@ -234,9 +306,10 @@ public class SysDebugViewModel : ObservableObject
         }
         ApplyPropFilter();
 
-        Status = actual == newVal
-            ? string.Format(Strings.SysDbg_PropModifiedFormat, prop.Key, actual)
-            : string.Format(Strings.SysDbg_PropNotAppliedFormat, prop.Key, actual);
+        if (actual == newVal)
+            SetStatus(string.Format(Strings.SysDbg_PropModifiedFormat, prop.Key, actual), StatusKind.Success);
+        else
+            SetErrorFormat(Strings.SysDbg_PropNotAppliedFormat, prop.Key, actual);
     }
 
     /// <summary>右键复制属性名或属性值。</summary>
@@ -402,7 +475,30 @@ public class SysDebugViewModel : ObservableObject
     };
 
     private string _propFilePath = "/system/build.prop";
-    public string PropFilePath { get => _propFilePath; set => SetProperty(ref _propFilePath, value); }
+
+    /// <summary>切换文件时自动重新读取，避免把 A 文件的内容写进 B 文件。</summary>
+    public string PropFilePath
+    {
+        get => _propFilePath;
+        set
+        {
+            if (!SetProperty(ref _propFilePath, value)) return;
+            _ = RunBusyAsync(async ct =>
+            {
+                // 有未保存的修改（与上次读入的内容不同）时先确认
+                if (_propLoadedPath is not null && PropFileContent != _propLoadedContent)
+                {
+                    var confirm = Views.ConfirmWindow.Show(Strings.SysDbg_PropFileTitle,
+                        Strings.SysDbg_PropSwitchDirty);
+                    if (confirm is not { Ok: true }) return;
+                }
+                await ReadPropFileAsync(value.Trim(), ct);
+            });
+        }
+    }
+
+    /// <summary>上次读入的内容快照（判断未保存修改用）。</summary>
+    private string _propLoadedContent = "";
     private string _propFileContent = "";
     public string PropFileContent { get => _propFileContent; set => SetProperty(ref _propFileContent, value); }
 
@@ -432,6 +528,8 @@ public class SysDebugViewModel : ObservableObject
     public RelayCommand PullPstoreCommand { get; }
     public RelayCommand ReadPropFileCommand { get; }
     public RelayCommand SavePropFileCommand { get; }
+    public RelayCommand RestorePropFileCommand { get; }
+    public RelayCommand UndoPresetCommand { get; }
     public RelayCommand RunTerminalCommand { get; }
 
     private async Task RunBusyAsync(Func<Task> work)
@@ -443,14 +541,11 @@ public class SysDebugViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
-    private async Task<AdbResult> RunShell(string cmd)
+    private async Task<AdbResult> RunShell(string cmd, CancellationToken ct = default)
     {
         var serial = DeviceStore.SelectedSerial ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
-        return await AppSession.Adb.RunShellAsync(cmd, serial);
+        return await AppSession.Adb.RunShellAsync(cmd, serial, ct);
     }
-
-    private static string Quote(string s) =>
-        string.IsNullOrWhiteSpace(s) || !s.Contains(' ') ? s : $"\"{s}\"";
 
     private static List<KeyValuePair<string, string>> FilterPairs(
         List<KeyValuePair<string, string>> source, string keyword)
@@ -463,17 +558,31 @@ public class SysDebugViewModel : ObservableObject
 
     // ---------- Settings ----------
 
-    public async Task LoadOnNavigateAsync()
+    /// <summary>首次加载过哪台设备；换设备后重载。</summary>
+    private string? _loadedSerial;
+
+    /// <summary>属性文件内容对应的设备路径（切换文件时检测未保存的修改）。</summary>
+    private string? _propLoadedPath;
+
+    /// <summary>上次写回前拉到电脑上的原文件备份（"还原"用）。</summary>
+    private string? _lastPropBackupLocal;
+
+    /// <summary>上次预设的原值记录（撤销用）。null 表示该键原本不存在。</summary>
+    private List<KeyValuePair<string, string?>>? _lastPresetUndo;
+
+    public Task LoadOnNavigateAsync() => RunBusyAsync(async ct =>
     {
-        if (_allProps.Count > 0) return;
-        await RunBusyAsync(async () =>
-        {
-            await LoadPropsAsync();
-            await SearchSettingsAsync();
-            var r = await RunShell("getenforce");
-            EnforceState = r.StdOut.Trim();
-        });
-    }
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        if (_loadedSerial == serial && _allProps.Count > 0) return;
+
+        Status = Strings.Common_Busy;
+        _loadedSerial = serial;
+        await LoadPropsAsync();
+        await SearchSettingsAsync();
+        var r = await RunShell("getenforce", ct);
+        EnforceState = r.StdOut.Trim();
+    });
 
     private async Task SearchSettingsAsync()
     {
@@ -501,9 +610,9 @@ public class SysDebugViewModel : ObservableObject
     private async Task RunIntentAsync()
     {
         var sb = new StringBuilder("am start");
-        if (IntentAction.Trim().Length > 0) sb.Append($" -a {IntentAction.Trim()}");
-        if (IntentUri.Trim().Length > 0) sb.Append($" -d {Quote(IntentUri.Trim())}");
-        if (IntentComponent.Trim().Length > 0) sb.Append($" -n {IntentComponent.Trim()}");
+        if (IntentAction.Trim().Length > 0) sb.Append($" -a {AdbService.ShellArg(IntentAction.Trim())}");
+        if (IntentUri.Trim().Length > 0) sb.Append($" -d {AdbService.ShellArg(IntentUri.Trim())}");
+        if (IntentComponent.Trim().Length > 0) sb.Append($" -n {AdbService.ShellArg(IntentComponent.Trim())}");
         foreach (var raw in IntentExtras.Split('\n'))
         {
             var line = raw.Trim();
@@ -518,7 +627,7 @@ public class SysDebugViewModel : ObservableObject
             var key = typeAndKey[(colon + 1)..].Trim();
             switch (type)
             {
-                case "es": sb.Append($" --es {key} {Quote(value)}"); break;
+                case "es": sb.Append($" --es {AdbService.ShellArg(key)} {AdbService.ShellArg(value)}"); break;
                 case "ei": sb.Append($" --ei {key} {value}"); break;
                 case "ez": sb.Append($" --ez {key} {value}"); break;
                 case "eb": sb.Append($" --eb {key} {value}"); break;
@@ -527,26 +636,90 @@ public class SysDebugViewModel : ObservableObject
             }
         }
 
-        var r = await RunShell(sb.ToString());
-        IntentOutput = (r.StdOut + r.StdErr).Trim();
-        Status = r.Success ? Strings.SysDbg_IntentSent : Strings.SysDbg_IntentFailed;
+        // 展示最终执行的完整命令，方便核对转义结果
+        var finalCmd = sb.ToString();
+        var r = await RunShell(finalCmd);
+        IntentOutput = $"$ {finalCmd}" + "\n" + (r.StdOut + r.StdErr).Trim();
+        if (AdbService.ShellFailed(r))
+            SetError(Strings.SysDbg_IntentFailed);
+        else
+            SetStatus(Strings.SysDbg_IntentSent, StatusKind.Success);
     }
 
     // ---------- 预设 ----------
 
-    private async Task ApplyPresetAsync(PresetItem item)
+    private async Task ApplyPresetAsync(PresetItem item, CancellationToken ct)
     {
-        var results = new StringBuilder();
+        // 先记录每条 settings put 的原值，用于"撤销上次预设"；content insert 等无法可靠还原，跳过
+        var undo = new List<KeyValuePair<string, string?>>();
+        var unundoable = 0;
         foreach (var cmd in item.Commands)
         {
-            var r = await RunShell(cmd);
-            results.AppendLine(r.Success
-                ? string.Format(Strings.SysDbg_ResultOkFormat, cmd)
-                : string.Format(Strings.SysDbg_ResultFailFormat, cmd, r.Combined.Trim()));
+            var m = SettingsPutRegex().Match(cmd);
+            if (!m.Success) { unundoable++; continue; }
+            var old = (await RunShell($"settings get {m.Groups[1].Value} {m.Groups[2].Value}", ct)).StdOut.Trim();
+            undo.Add(new KeyValuePair<string, string?>(
+                $"{m.Groups[1].Value} {m.Groups[2].Value}",
+                old.Length == 0 || old == "null" ? null : old));
         }
-        TerminalOutput = results.ToString();
-        Status = string.Format(Strings.SysDbg_PresetDoneFormat, item.Label);
+        _lastPresetUndo = undo.Count > 0 ? undo : null;
+
+        var results = new StringBuilder();
+        if (_lastPresetUndo != null)
+            results.AppendLine(string.Format(Strings.SysDbg_PresetUndoHintFormat, _lastPresetUndo.Count));
+        foreach (var cmd in item.Commands)
+        {
+            var r = await RunShell(cmd, ct);
+            results.AppendLine(AdbService.ShellFailed(r)
+                ? string.Format(Strings.SysDbg_ResultFailFormat, cmd, r.Combined.Trim())
+                : string.Format(Strings.SysDbg_ResultOkFormat, cmd));
+        }
+        if (unundoable > 0)
+            results.AppendLine(string.Format(Strings.SysDbg_PresetUnundoableFormat, unundoable));
+        TerminalOutput = ClampText(results.ToString());
+        if (_lastPresetUndo != null)
+            SetStatus(string.Format(Strings.SysDbg_PresetDoneUndoableFormat, item.Label), StatusKind.Success);
+        else
+            Status = string.Format(Strings.SysDbg_PresetDoneFormat, item.Label);
     }
+
+    /// <summary>撤销上次预设：把 settings 键写回原值（原来没设置的删除）。</summary>
+    private async Task UndoPresetAsync()
+    {
+        var undo = _lastPresetUndo;
+        if (undo is null || undo.Count == 0)
+        {
+            Status = Strings.SysDbg_UndoNothing;
+            return;
+        }
+
+        var ok = 0;
+        var results = new StringBuilder();
+        foreach (var (key, old) in undo)
+        {
+            var r = old is null
+                ? await RunShell($"settings delete {key}")
+                : await RunShell($"settings put {key} {AdbService.ShellArg(old)}");
+            if (AdbService.ShellFailed(r))
+                results.AppendLine(string.Format(Strings.SysDbg_ResultFailFormat, key, r.Combined.Trim()));
+            else
+            {
+                ok++;
+                results.AppendLine(string.Format(Strings.SysDbg_UndoEntryFormat, key, old ?? "null"));
+            }
+        }
+        _lastPresetUndo = null;
+        TerminalOutput = ClampText(results.ToString());
+        SetStatus(string.Format(Strings.SysDbg_UndoDoneFormat, ok, undo.Count),
+            ok == undo.Count ? StatusKind.Success : StatusKind.Error);
+    }
+
+    /// <summary>限制输出长度，避免大输出把界面拖垮。</summary>
+    private static string ClampText(string text) =>
+        text.Length > 20000 ? text[..20000] + Strings.More_TruncatedSuffix : text;
+
+    [GeneratedRegex(@"^settings put (\w+) (\S+) (\S+)$")]
+    private static partial Regex SettingsPutRegex();
 
     // ---------- SELinux / ADB 持久化 / pstore / build.prop ----------
 
@@ -556,12 +729,13 @@ public class SysDebugViewModel : ObservableObject
                 Strings.SysDbg_ConfirmCaption, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
         var port = PersistPort.Trim();
-        var r1 = await RunShell($"setprop service.adb.tcp.port {port}");
+        var r1 = await RunShell($"setprop service.adb.tcp.port {AdbService.ShellArg(port)}");
         var r2 = await RunShell("stop adbd");
         var r3 = await RunShell("start adbd");
-        Status = r1.Success && r2.Success && r3.Success
-            ? string.Format(Strings.SysDbg_PersistAdbDoneFormat, port)
-            : string.Format(Strings.SysDbg_FailedRootFormat, (r1.Combined + r2.Combined + r3.Combined).Trim());
+        if (AdbService.ShellFailed(r1) || AdbService.ShellFailed(r2) || AdbService.ShellFailed(r3))
+            SetErrorFormat(Strings.SysDbg_FailedRootFormat, (r1.Combined + r2.Combined + r3.Combined).Trim());
+        else
+            SetStatus(string.Format(Strings.SysDbg_PersistAdbDoneFormat, port), StatusKind.Success);
     }
 
     private async Task ListPstoreAsync()
@@ -588,43 +762,121 @@ public class SysDebugViewModel : ObservableObject
             var r = await AppSession.Adb.PullAsync(serial, $"/sys/fs/pstore/{name}", dir);
             if (r.Success) ok++;
         }
+        if (ok == 0)
+        {
+            SetError(Strings.SysDbg_PstorePullZero);
+            return;
+        }
         PstoreList += string.Format(Strings.SysDbg_PstorePulledFormat, ok, names.Count, dir);
-        Status = string.Format(Strings.SysDbg_PstoreSavedFormat, dir);
+        SetStatus(string.Format(Strings.SysDbg_PstoreSavedFormat, dir), StatusKind.Success);
     }
 
-    private async Task ReadPropFileAsync()
+    private Task ReadPropFileAsync() => ReadPropFileAsync(PropFilePath.Trim());
+
+    private async Task ReadPropFileAsync(string path, CancellationToken ct = default)
     {
-        var r = await RunShell($"cat {PropFilePath.Trim()}");
-        if (!r.Success && r.StdOut.Trim().Length == 0)
+        var r = await RunShell($"cat {AdbService.ShellArg(path)}", ct);
+        if (AdbService.ShellFailed(r) && r.StdOut.Trim().Length == 0)
         {
-            Status = string.Format(Strings.SysDbg_ReadFailedFormat, r.Combined.Trim());
+            SetErrorFormat(Strings.SysDbg_ReadFailedFormat, r.Combined.Trim());
             return;
         }
         PropFileContent = r.StdOut;
-        Status = string.Format(Strings.SysDbg_PropFileReadFormat, PropFilePath, PropFileContent.Length);
+        _propLoadedContent = r.StdOut;
+        _propLoadedPath = path;
+        SetStatus(string.Format(Strings.SysDbg_PropFileReadFormat, path, PropFileContent.Length), StatusKind.Success);
     }
 
-    private async Task SavePropFileAsync()
+    private async Task SavePropFileAsync(CancellationToken ct)
     {
-        if (MessageBox.Show(Strings.SysDbg_PropFileConfirm,
-                Strings.SysDbg_HighRiskCaption, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            return;
-
-        var serial = DeviceStore.SelectedSerial!;
+        var serial = DeviceStore.SelectedSerial
+                     ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
         var path = PropFilePath.Trim();
-        await AppSession.Adb.RunAsync("root", serial);
-        await Task.Delay(2000);
-        await AppSession.Adb.RunAsync("remount", serial);
+
+        var confirm = Views.ConfirmWindow.Show(Strings.SysDbg_HighRiskCaption,
+            string.Format(Strings.SysDbg_PropFileConfirmPathFormat, path),
+            Strings.Apps_Uninstall, danger: true);
+        if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+
+        // 写回前把设备上的原文件拉到电脑（时间戳命名，不覆盖）
+        var backupDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "AdbToolkit", "prop-backup", serial.Replace(':', '_'));
+        Directory.CreateDirectory(backupDir);
+        var localBackup = Path.Combine(backupDir,
+            path.Trim('/').Replace('/', '_') + "." + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".bak");
+        Status = Strings.SysDbg_PropBackingUp;
+        var pcBackup = await AppSession.Adb.PullAsync(serial, path, localBackup, ct);
+        if (pcBackup.Success)
+        {
+            _lastPropBackupLocal = localBackup;
+            SetStatus(string.Format(Strings.SysDbg_PropBackupSavedFormat, localBackup));
+        }
+        else
+        {
+            SetErrorFormat(Strings.SysDbg_PropBackupFailedFormat, pcBackup.Combined.Trim());
+            return; // 备份拿不到就不写回，避免不可恢复
+        }
 
         var tmp = Path.Combine(Path.GetTempPath(), "adbtoolkit_build.prop");
         await File.WriteAllTextAsync(tmp, PropFileContent.ReplaceLineEndings("\n"));
-        var backup = await AppSession.Adb.RunShellAsync($"cp {path} {path}.bak 2>/dev/null", serial);
 
-        var push = await AppSession.Adb.PushAsync(serial, tmp, path);
-        Status = push.Success
-            ? string.Format(Strings.SysDbg_PropFileSavedFormat, path,
-                $"{path}.bak", backup.Success ? Strings.SysDbg_BackupOk : Strings.SysDbg_BackupFailed)
-            : string.Format(Strings.SysDbg_PropFileWriteFailedFormat, push.Combined.Trim());
+        Status = Strings.SysDbg_PropRemounting;
+        await AppSession.Adb.RunAsync("root", serial, ct);
+        await Task.Delay(2000, ct);
+        await AppSession.Adb.RunAsync("remount", serial, ct);
+
+        var deviceBackup = await AppSession.Adb.RunShellAsync($"cp {path} {path}.bak 2>/dev/null", serial, ct);
+        var push = await AppSession.Adb.PushAsync(serial, tmp, path, ct);
+        if (!push.Success)
+        {
+            SetErrorFormat(Strings.SysDbg_PropFileWriteFailedFormat, push.Combined.Trim());
+            return;
+        }
+
+        // 回读字节数确认真的写进去了
+        var wc = await AppSession.Adb.RunShellAsync($"wc -c < {AdbService.ShellArg(path)}", serial, ct);
+        var expected = new FileInfo(tmp).Length;
+        var actualOk = long.TryParse(wc.StdOut.Trim(), out var actual) && actual == expected;
+        if (actualOk)
+            SetStatus(string.Format(Strings.SysDbg_PropFileSavedFormat, path,
+                $"{path}.bak", deviceBackup.Success ? Strings.SysDbg_BackupOk : Strings.SysDbg_BackupFailed),
+                StatusKind.Success);
+        else
+            SetErrorFormat(Strings.SysDbg_PropFileVerifyFailedFormat, actual);
+    }
+
+    /// <summary>把上次拉到电脑的原文件推回设备（撤销本次写回）。</summary>
+    private async Task RestorePropFileAsync(CancellationToken ct)
+    {
+        if (_lastPropBackupLocal is null || !File.Exists(_lastPropBackupLocal))
+        {
+            Status = Strings.SysDbg_PropNoBackup;
+            return;
+        }
+        var serial = DeviceStore.SelectedSerial
+                     ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
+        var path = PropFilePath.Trim();
+
+        var confirm = Views.ConfirmWindow.Show(Strings.SysDbg_PropRestoreCaption,
+            string.Format(Strings.SysDbg_PropRestoreConfirmFormat, path, _lastPropBackupLocal),
+            Strings.SysDbg_PropRestore, danger: true);
+        if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+
+        await AppSession.Adb.RunAsync("root", serial, ct);
+        await Task.Delay(2000, ct);
+        await AppSession.Adb.RunAsync("remount", serial, ct);
+
+        var push = await AppSession.Adb.PushAsync(serial, _lastPropBackupLocal, path, ct);
+        if (push.Success)
+        {
+            await ReadPropFileAsync(path, ct);
+            SetStatus(Strings.SysDbg_PropRestored, StatusKind.Success);
+        }
+        else
+        {
+            SetErrorFormat(Strings.SysDbg_PropFileWriteFailedFormat, push.Combined.Trim());
+        }
     }
 
     // ---------- 终端 ----------
@@ -634,11 +886,12 @@ public class SysDebugViewModel : ObservableObject
         var cmd = TerminalCommand.Trim();
         if (cmd.Length == 0) return;
         var r = await RunShell(cmd);
-        TerminalOutput = $"$ {cmd}\n{r.Combined.Trim()}\n\n{TerminalOutput}";
+        TerminalOutput = ClampText($"$ {cmd}\n{r.Combined.Trim()}\n\n{TerminalOutput}");
         TerminalHistory.Insert(0, cmd);
         while (TerminalHistory.Count > 50) TerminalHistory.RemoveAt(TerminalHistory.Count - 1);
-        Status = r.Success
-            ? Strings.SysDbg_CmdDone
-            : string.Format(Strings.SysDbg_CmdExitFormat, r.ExitCode);
+        if (AdbService.ShellFailed(r))
+            SetErrorFormat(Strings.SysDbg_CmdExitFormat, r.ExitCode);
+        else
+            Status = Strings.SysDbg_CmdDone;
     }
 }

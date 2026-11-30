@@ -13,17 +13,24 @@ namespace AdbToolkit.ViewModels;
 /// 文件传输页：树形目录浏览（参考 Android Studio Device Explorer）。
 /// 根路径默认 /，顶层直接铺开全部目录（含系统分区）；软链可展开；目录懒加载。
 /// </summary>
-public class FilesViewModel : ObservableObject
+public class FilesViewModel : BusyViewModel
 {
-    /// <summary>树顶层节点（即根路径下的直接子项）。</summary>
+    /// <summary>树顶层节点（即当前根路径下的直接子项）。</summary>
     public ObservableCollection<FileTreeNode> RootNodes { get; } = new();
 
-    private string _rootPath = "/";
+    /// <summary>地址栏里的根路径（可编辑，点"设为根"后才生效）。</summary>
+    private string _rootPath;
     public string RootPath
     {
         get => _rootPath;
         set => SetProperty(ref _rootPath, value);
     }
+
+    /// <summary>当前这棵树实际使用的根路径。地址栏改动未点"设为根"时，推送 / 拉取 / 新建的目标仍以它为准。</summary>
+    private string _appliedRoot;
+
+    /// <summary>是否成功加载过（之后切换设备会自动重载）。</summary>
+    private bool _loaded;
 
     private FileTreeNode? _selectedNode;
     public FileTreeNode? SelectedNode
@@ -50,26 +57,17 @@ public class FilesViewModel : ObservableObject
         set => SetProperty(ref _localPath, value);
     }
 
-    private string _localDir = "";
+    private string _localDir;
     public string LocalDir
     {
         get => _localDir;
         set => SetProperty(ref _localDir, value);
     }
 
-    private bool _busy;
-    public bool IsBusy
-    {
-        get => _busy;
-        private set => SetProperty(ref _busy, value);
-    }
-
-    private string _status = Strings.Files_AutoLoadHint;
-    public string Status
-    {
-        get => _status;
-        private set => SetProperty(ref _status, value);
-    }
+    /// <summary>树为空时的居中提示（未选设备 / 目录为空或不可读）；有内容时为空串。</summary>
+    public string TreeEmptyHint => RootNodes.Count > 0 ? ""
+        : DeviceStore.SelectedSerial is null ? Strings.Common_SelectDeviceFirst
+        : Strings.Files_TreeEmpty;
 
     public RelayCommand SetRootCommand { get; }
     public RelayCommand RefreshNodeCommand { get; }
@@ -78,133 +76,58 @@ public class FilesViewModel : ObservableObject
     public RelayCommand PushCommand { get; }
     public RelayCommand BrowseLocalCommand { get; }
     public RelayCommand PullCommand { get; }
+    public RelayCommand BrowseLocalDirCommand { get; }
     public RelayCommand OpenFolderCommand { get; }
-
-    private bool _loadingChildren;
 
     public FilesViewModel()
     {
-        LocalDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "AdbToolkit");
+        // 根路径与本机保存目录记住上次的选择
+        var settings = AppSession.Settings;
+        _rootPath = string.IsNullOrWhiteSpace(settings.FilesRootPath) ? "/" : settings.FilesRootPath;
+        _appliedRoot = _rootPath;
+        _localDir = string.IsNullOrWhiteSpace(settings.FilesLocalDir)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "AdbToolkit")
+            : settings.FilesLocalDir;
+        Status = Strings.Files_AutoLoadHint;
 
-        SetRootCommand = new RelayCommand(async () => await RunBusyAsync(LoadRootAsync));
+        SetRootCommand = new RelayCommand(async () =>
+            await RunBusyAsync(ct => LoadRootAsync(RootPath.Trim(), ct), cancellable: true));
         RefreshNodeCommand = new RelayCommand(async () => await RunBusyAsync(RefreshSelectedAsync));
-        CreateDirCommand = new RelayCommand(async () => await RunBusyAsync(CreateDirAsync));
+        CreateDirCommand = new RelayCommand(async () =>
+            await RunBusyAsync(ct => CreateDirAsync(NewDirName.Trim(), ct)));
         DeleteCommand = new RelayCommand(async () => await RunBusyAsync(DeleteSelectedAsync));
-        PushCommand = new RelayCommand(async () => await RunBusyAsync(PushAsync));
+        PushCommand = new RelayCommand(async () => await RunBusyAsync(PushFromTextBoxAsync, cancellable: true));
         BrowseLocalCommand = new RelayCommand(BrowseLocal);
-        PullCommand = new RelayCommand(async () => await RunBusyAsync(PullAsync));
+        PullCommand = new RelayCommand(async () => await RunBusyAsync(PullSelectedAsync, cancellable: true));
+        BrowseLocalDirCommand = new RelayCommand(BrowseLocalDir);
         OpenFolderCommand = new RelayCommand(OpenLocalFolder);
+
+        // 换了一台设备：旧目录树不能留（删除 / 推送会打到新设备上），清掉并重新加载
+        DeviceStore.SelectionChanged += (oldSerial, newSerial) =>
+        {
+            if (oldSerial == newSerial) return;
+            RootNodes.Clear();
+            SelectedNode = null;
+            OnPropertyChanged(nameof(TreeEmptyHint));
+            if (!_loaded) return;
+            if (newSerial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+            if (IsBusy) { Status = Strings.Common_DeviceChanged; return; }
+            _ = RunBusyAsync(ct => LoadRootAsync(_appliedRoot, ct));
+        };
     }
 
-    private async Task RunBusyAsync(Func<Task> work)
-    {
-        if (IsBusy) return;
-        IsBusy = true;
-        try
-        {
-            await work();
-        }
-        catch (Exception ex)
-        {
-            Status = string.Format(Strings.Common_ErrorFormat, ex.Message);
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    /// <summary>页面首次加载时列出根目录的子项（不自动展开）。</summary>
-    public async Task LoadOnNavigateAsync()
-    {
-        if (RootNodes.Count == 0)
-            await RunBusyAsync(LoadRootAsync);
-    }
+    /// <summary>首次进入页面时列出根目录的子项（不自动展开）。</summary>
+    public Task LoadOnNavigateAsync() =>
+        _loaded || RootNodes.Count > 0 ? Task.CompletedTask : RunBusyAsync(ct => LoadRootAsync(_appliedRoot, ct));
 
     // ---------- 树构建 ----------
 
     /// <summary>ls 时给路径补尾斜杠：目录/软链正常列内容，软链指向文件时报错→该节点变叶子。</summary>
     private static string LsPath(string path) => path.EndsWith('/') ? path : path + "/";
 
-    private async Task LoadRootAsync()
-    {
-        var serial = DeviceStore.SelectedSerial;
-        if (serial is null)
-        {
-            Status = Strings.Common_SelectDeviceFirst;
-            return;
-        }
-
-        var root = RootPath.Trim();
-        if (!root.StartsWith('/'))
-        {
-            Status = Strings.Files_PathMustStartSlash;
-            return;
-        }
-
-        RootNodes.Clear();
-        SelectedNode = null;
-        Status = string.Format(Strings.Files_LoadingFormat, root);
-
-        try
-        {
-            var files = await AppSession.Adb.ListDirectoryAsync(serial, LsPath(root));
-            foreach (var f in files)
-                RootNodes.Add(CreateNode(null, f, root));
-            Status = string.Format(Strings.Files_LoadedCountFormat, root, files.Count);
-        }
-        catch (Exception ex)
-        {
-            Status = string.Format(Strings.Files_ReadFailedFormat, root, ex.Message);
-        }
-    }
-
-    private async void OnExpandRequested(FileTreeNode node)
-    {
-        if (node.ChildrenLoaded || _loadingChildren) return;
-        _loadingChildren = true;
-        try
-        {
-            await LoadChildrenAsync(node);
-        }
-        catch (Exception ex)
-        {
-            Status = string.Format(Strings.Common_ErrorFormat, ex.Message);
-        }
-        finally
-        {
-            _loadingChildren = false;
-        }
-    }
-
-    private async Task LoadChildrenAsync(FileTreeNode node)
-    {
-        var serial = DeviceStore.SelectedSerial;
-        if (serial is null) return;
-
-        Status = string.Format(Strings.Files_ReadingFormat, node.FullPath);
-        try
-        {
-            var files = await AppSession.Adb.ListDirectoryAsync(serial, LsPath(node.FullPath));
-            node.Children.Clear();
-            foreach (var f in files)
-                node.Children.Add(CreateNode(node, f));
-            node.ChildrenLoaded = true;
-            Status = string.Format(Strings.Files_LoadedCountFormat, node.FullPath, files.Count);
-        }
-        catch
-        {
-            // 软链指向文件、或无权限：清掉占位节点，节点变叶子
-            node.Children.Clear();
-            node.ChildrenLoaded = true;
-            Status = string.Format(Strings.Files_NotExpandableFormat, node.FullPath);
-        }
-    }
-
     private FileTreeNode CreateNode(FileTreeNode? parent, DeviceFile f, string? parentPathOverride = null)
     {
-        var parentPath = parent?.FullPath ?? parentPathOverride ?? RootPath.Trim();
+        var parentPath = parent?.FullPath ?? parentPathOverride ?? _appliedRoot;
         var node = new FileTreeNode
         {
             Name = f.Name,
@@ -224,19 +147,6 @@ public class FilesViewModel : ObservableObject
     private static string JoinPath(string parent, string name) =>
         parent.EndsWith('/') ? parent + name : parent + "/" + name;
 
-    /// <summary>强制重新加载某个目录节点的子项；null 表示重载根。</summary>
-    private async Task ReloadNodeAsync(FileTreeNode? node)
-    {
-        if (node is null)
-        {
-            await LoadRootAsync();
-            return;
-        }
-        if (!node.IsExpandable) return;
-        node.ChildrenLoaded = false;
-        if (node.IsExpanded) await LoadChildrenAsync(node);
-    }
-
     private static FileTreeNode? FindNode(IEnumerable<FileTreeNode> nodes, string fullPath)
     {
         foreach (var n in nodes)
@@ -248,149 +158,288 @@ public class FilesViewModel : ObservableObject
         return null;
     }
 
-    private async Task RefreshSelectedAsync()
+    private static IEnumerable<FileTreeNode> Descendants(IEnumerable<FileTreeNode> nodes)
     {
-        if (SelectedNode is { IsExpandable: true, IsPlaceholder: false })
+        foreach (var n in nodes)
         {
-            await ReloadNodeAsync(SelectedNode);
+            yield return n;
+            foreach (var c in Descendants(n.Children)) yield return c;
+        }
+    }
+
+    /// <summary>读取根目录并替换顶层节点。读取失败会抛异常，此时现有的树保持不动。</summary>
+    private async Task LoadRootListAsync(string root, CancellationToken ct)
+    {
+        var serial = DeviceStore.SelectedSerial
+                     ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
+        var files = await AppSession.Adb.ListDirectoryAsync(serial, LsPath(root), ct);
+
+        RootNodes.Clear();
+        foreach (var f in files) RootNodes.Add(CreateNode(null, f, root));
+        OnPropertyChanged(nameof(TreeEmptyHint));
+    }
+
+    /// <summary>用户切换根目录：读取成功后才替换现有的树并重置选中。</summary>
+    private async Task LoadRootAsync(string root, CancellationToken ct)
+    {
+        if (DeviceStore.SelectedSerial is null)
+        {
+            Status = Strings.Common_SelectDeviceFirst;
+            OnPropertyChanged(nameof(TreeEmptyHint));
             return;
         }
-        await LoadRootAsync();
+        if (root.Length == 0 || !root.StartsWith('/'))
+        {
+            SetError(Strings.Files_PathMustStartSlash);
+            return;
+        }
+
+        Status = string.Format(Strings.Files_LoadingFormat, root);
+        try
+        {
+            await LoadRootListAsync(root, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            SetStatus(string.Format(Strings.Files_ReadFailedFormat, root, ex.Message), StatusKind.Error);
+            return;
+        }
+
+        _appliedRoot = root;
+        RootPath = root;
+        _loaded = true;
+        SelectedNode = null;
+        AppSession.Settings.FilesRootPath = root;
+        AppSession.Settings.Save();
+        Status = string.Format(Strings.Files_LoadedCountFormat, root, RootNodes.Count);
+    }
+
+    /// <summary>重新加载根目录，并尽量恢复之前的展开与选中状态（推送 / 删除后刷新用）。</summary>
+    private async Task ReloadRootKeepingStateAsync(CancellationToken ct)
+    {
+        var expanded = Descendants(RootNodes).Where(n => n.IsExpanded).Select(n => n.FullPath).ToHashSet();
+        var selectedPath = SelectedNode?.FullPath;
+
+        await LoadRootListAsync(_appliedRoot, ct);
+        await RestoreExpandedAsync(RootNodes, expanded, ct);
+
+        if (selectedPath != null) SelectedNode = FindNode(RootNodes, selectedPath);
+        Status = string.Format(Strings.Files_RefreshedFormat, _appliedRoot, RootNodes.Count);
+    }
+
+    /// <summary>
+    /// 按给定的路径集合逐层重新展开目录。展开事件被 IsLoading 挡住，这里自己递归加载。
+    /// </summary>
+    private async Task RestoreExpandedAsync(IEnumerable<FileTreeNode> nodes, ISet<string> expanded, CancellationToken ct)
+    {
+        foreach (var node in nodes.ToList())
+        {
+            if (!node.IsExpandable || !expanded.Contains(node.FullPath)) continue;
+
+            node.IsLoading = true;
+            node.IsExpanded = true;
+            node.IsLoading = false;
+            try
+            {
+                await LoadChildrenAsync(node, ct, quiet: true);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception)
+            {
+                // 单个子目录读不了不影响其它目录的恢复
+                node.Children.Clear();
+                node.ChildrenLoaded = true;
+                node.LoadFailed = true;
+                continue;
+            }
+            await RestoreExpandedAsync(node.Children, expanded, ct);
+        }
+    }
+
+    /// <summary>节点被展开时加载子项。每个节点有自己的加载状态，互不阻塞。</summary>
+    private async void OnExpandRequested(FileTreeNode node)
+    {
+        if (node.ChildrenLoaded || node.IsLoading) return;
+        node.IsLoading = true;
+        try
+        {
+            await LoadChildrenAsync(node, CancellationToken.None, quiet: false);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            // 软链指向文件、无权限等：节点变成带锁的叶子，并把真实原因告诉用户
+            node.Children.Clear();
+            node.ChildrenLoaded = true;
+            node.LoadFailed = true;
+            SetStatus(string.Format(Strings.Files_ReadFailedFormat, node.FullPath, ex.Message), StatusKind.Error);
+        }
+        finally
+        {
+            node.IsLoading = false;
+        }
+    }
+
+    private async Task LoadChildrenAsync(FileTreeNode node, CancellationToken ct, bool quiet)
+    {
+        var serial = DeviceStore.SelectedSerial
+                     ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
+        if (!quiet) Status = string.Format(Strings.Files_ReadingFormat, node.FullPath);
+        var files = await AppSession.Adb.ListDirectoryAsync(serial, LsPath(node.FullPath), ct);
+        node.Children.Clear();
+        foreach (var f in files) node.Children.Add(CreateNode(node, f));
+        node.ChildrenLoaded = true;
+        node.LoadFailed = false;
+        if (!quiet) Status = string.Format(Strings.Files_LoadedCountFormat, node.FullPath, node.Children.Count);
+    }
+
+    /// <summary>原地重新加载一个目录节点的内容（保持它自己的展开状态）；null 表示重载根。</summary>
+    private async Task ReloadDirAsync(FileTreeNode? node, CancellationToken ct)
+    {
+        if (node is null)
+        {
+            await ReloadRootKeepingStateAsync(ct);
+            return;
+        }
+        if (!node.IsExpandable) return;
+
+        var expanded = Descendants(node.Children).Where(n => n.IsExpanded).Select(n => n.FullPath).ToHashSet();
+        await LoadChildrenAsync(node, ct, quiet: true);
+        await RestoreExpandedAsync(node.Children, expanded, ct);
+    }
+
+    /// <summary>
+    /// 刷新：选中的是目录就刷新它自己，是文件就刷新它所在的目录，都没选中才重载整棵树。
+    /// </summary>
+    private async Task RefreshSelectedAsync(CancellationToken ct)
+    {
+        if (DeviceStore.SelectedSerial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+
+        var node = SelectedNode is { IsPlaceholder: false } s ? s : null;
+        var target = node is null ? null : node.IsExpandable ? node : node.Parent;
+        if (!target?.ChildrenLoaded ?? false) target = null;
+
+        try
+        {
+            await ReloadDirAsync(target, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            var path = target?.FullPath ?? _appliedRoot;
+            SetStatus(string.Format(Strings.Files_ReadFailedFormat, path, ex.Message), StatusKind.Error);
+        }
     }
 
     // ---------- 目录操作 ----------
 
-    /// <summary>新建目录的父节点：选中的目录/软链，或选中文件的父目录，或根。</summary>
+    /// <summary>新建目录的父节点：选中的目录/软链，或选中文件的父目录，或 null（表示根）。</summary>
     private FileTreeNode? ParentNodeForCreate()
     {
-        if (SelectedNode is { IsPlaceholder: false } s)
-            return s.IsExpandable ? s : s.Parent;
-        return null; // null 表示根
+        if (SelectedNode is not { IsPlaceholder: false } s) return null;
+        return s.IsExpandable ? s : s.Parent;
     }
 
-    private async Task CreateDirAsync()
+    private async Task CreateDirAsync(string name, CancellationToken ct)
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-        if (NewDirName.Trim().Length == 0) { Status = Strings.Files_EnterDirName; return; }
+        if (name.Length == 0) { Status = Strings.Files_EnterDirName; return; }
 
         var parent = ParentNodeForCreate();
-        var parentPath = parent?.FullPath ?? RootPath.Trim();
-        var target = JoinPath(parentPath, NewDirName.Trim());
-        var r = await AppSession.Adb.RunShellAsync($"mkdir {Quote(target)}", serial);
-        if (!r.Success)
+        var target = JoinPath(parent?.FullPath ?? _appliedRoot, name);
+        var r = await AppSession.Adb.RunShellAsync($"mkdir {AdbService.ShellArg(target)}", serial, ct);
+        if (AdbService.ShellFailed(r))
         {
-            Status = string.Format(Strings.Files_CreateFailedFormat, r.Combined.Trim());
+            SetErrorFormat(Strings.Files_CreateFailedFormat, r.Combined.Trim());
             return;
         }
 
-        Status = string.Format(Strings.Files_CreatedFormat, target);
+        SetStatus(string.Format(Strings.Files_CreatedFormat, target), StatusKind.Success);
         NewDirName = "";
-        // 父节点已展开则刷新；未展开则等下次展开时自然加载
-        if (parent is { ChildrenLoaded: true }) await ReloadNodeAsync(parent);
-        else if (parent is null) await ReloadNodeAsync(null);
+        await SafeReloadAsync(parent, ct);
     }
 
-    private async Task DeleteSelectedAsync()
+    /// <summary>右键「新建文件夹...」：输入名称后在选中目录下创建（与工具栏走同一条路径，受忙碌保护）。</summary>
+    public Task CreateDirViaDialogAsync() => RunBusyAsync(async ct =>
+    {
+        if (DeviceStore.SelectedSerial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+
+        var parent = ParentNodeForCreate();
+        var parentPath = parent?.FullPath ?? _appliedRoot;
+        var name = InputDialogWindow.Show(Strings.Files_NewDirCaption,
+            string.Format(Strings.Files_NewDirPromptFormat, parentPath), Strings.Files_NewDirDefaultName);
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        await CreateDirAsync(name.Trim(), ct);
+    });
+
+    private async Task DeleteSelectedAsync(CancellationToken ct)
     {
         var serial = DeviceStore.SelectedSerial;
         var node = SelectedNode;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
         if (node is null || node.IsPlaceholder) { Status = Strings.Files_SelectDeleteTarget; return; }
 
+        // 确认框里带上设备，避免多台设备时删错对象
         var kind = node.IsExpandable ? Strings.Files_NodeKindDir : Strings.Files_NodeKindFile;
-        if (MessageBox.Show(
-                string.Format(Strings.Files_DeleteConfirmFormat, kind, node.FullPath),
-                Strings.Files_DeleteConfirmCaption, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            return;
+        var confirm = ConfirmWindow.Show(Strings.Files_DeleteConfirmCaption,
+            string.Format(Strings.Files_DeleteConfirmDeviceFormat, kind, node.FullPath, serial),
+            Strings.Common_Delete, danger: true);
+        if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
 
-        var r = await AppSession.Adb.RunShellAsync($"rm -r {Quote(node.FullPath)}", serial);
-        if (!r.Success)
-        {
-            Status = string.Format(Strings.Files_DeleteFailedFormat, r.Combined.Trim());
-            return;
-        }
+        var r = await AppSession.Adb.RunShellAsync($"rm -r {AdbService.ShellArg(node.FullPath)}", serial, ct);
+        if (AdbService.ShellFailed(r)) { SetErrorFormat(Strings.Files_DeleteFailedFormat, r.Combined.Trim()); return; }
 
-        Status = string.Format(Strings.Files_DeletedFormat, node.FullPath);
-        var parent = node.Parent;
+        SetStatus(string.Format(Strings.Files_DeletedFormat, node.FullPath), StatusKind.Success);
         SelectedNode = null;
-        await ReloadNodeAsync(parent); // parent 为 null 时重载根
+        await SafeReloadAsync(node.Parent, ct);
+    }
+
+    /// <summary>操作成功后刷新相关目录；刷新本身失败不影响操作结果，只提示。</summary>
+    private async Task SafeReloadAsync(FileTreeNode? node, CancellationToken ct)
+    {
+        try
+        {
+            await ReloadDirAsync(node, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            SetStatus(string.Format(Strings.Files_ReadFailedFormat, node?.FullPath ?? _appliedRoot, ex.Message), StatusKind.Error);
+        }
     }
 
     // ---------- 传输 ----------
 
-    /// <summary>推送目标目录：选中的目录/软链 > 选中文件的父目录 > 根。</summary>
+    /// <summary>推送目标目录：选中的目录/软链 > 选中文件的父目录 > 当前根。以实际生效的根为准，不看地址栏里改了没点"设为根"的文字。</summary>
     private string TargetDirForPush() =>
         SelectedNode is { IsPlaceholder: false } s
-            ? (s.IsExpandable ? s.FullPath : s.Parent?.FullPath ?? RootPath.Trim())
-            : RootPath.Trim();
+            ? (s.IsExpandable ? s.FullPath : s.Parent?.FullPath ?? _appliedRoot)
+            : _appliedRoot;
 
-    private async Task PushAsync()
+    private async Task PushFromTextBoxAsync(CancellationToken ct)
     {
-        var serial = DeviceStore.SelectedSerial;
-        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-
         var local = LocalPath.Trim().Trim('"');
         if (local.Length == 0 || (!File.Exists(local) && !Directory.Exists(local)))
         {
             Status = Strings.Files_EnterValidLocalPath;
             return;
         }
-
-        await PushCoreAsync(serial, local);
+        await PushCoreAsync(local, ct);
     }
 
-    private async Task PushCoreAsync(string serial, string local)
+    /// <summary>右键「推送...」：选文件/文件夹后推送到目标目录（受忙碌保护，可取消）。</summary>
+    public Task PushViaDialogAsync(bool isFolder) => RunBusyAsync(async ct =>
     {
-        var target = TargetDirForPush();
-        Status = string.Format(Strings.Files_PushingFormat, Path.GetFileName(local), target);
-        var r = await AppSession.Adb.PushAsync(serial, local, target);
-        if (!r.Success)
-        {
-            Status = string.Format(Strings.Files_PushFailedFormat, r.Combined.Trim());
-            return;
-        }
-
-        Status = string.Format(Strings.Files_PushDoneFormat, target);
-        var dirNode = Directory.Exists(local)
-            ? FindNode(RootNodes, JoinPath(target, Path.GetFileName(local.TrimEnd('/'))))
-              ?? FindNode(RootNodes, target)
-            : FindNode(RootNodes, target);
-        await ReloadNodeAsync(dirNode);
-    }
-
-    /// <summary>选文件夹对话框（OpenFileDialog 变体，无需 WinForms）。</summary>
-    private static string? PickFolder(string title)
-    {
-        var marker = Strings.Files_FolderPickerMarker;
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = title,
-            CheckFileExists = false,
-            CheckPathExists = true,
-            ValidateNames = false,
-            FileName = marker,
-        };
-        if (dlg.ShowDialog() != true) return null;
-
-        var path = dlg.FileName;
-        if (path.EndsWith(marker, StringComparison.Ordinal))
-            path = path[..^marker.Length].TrimEnd('\\');
-        return Directory.Exists(path) ? path : null;
-    }
-
-    /// <summary>右键「推送...」：弹文件/文件夹选择框，推送到选中目录。</summary>
-    public async Task PushViaDialogAsync(bool isFolder)
-    {
-        var serial = DeviceStore.SelectedSerial;
-        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-        var target = TargetDirForPush();
+        if (DeviceStore.SelectedSerial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
 
         string? local;
         if (isFolder)
         {
-            local = PickFolder(Strings.Files_PickPushFolder);
-            if (local is null) { Status = Strings.Files_NoFolderPicked; return; }
+            local = Dialogs.PickFolder(Strings.Files_PickPushFolder);
+            if (local is null) { Status = Strings.Common_Cancelled; return; }
         }
         else
         {
@@ -398,75 +447,91 @@ public class FilesViewModel : ObservableObject
             if (dlg.ShowDialog() != true) { Status = Strings.Common_Cancelled; return; }
             local = dlg.FileName;
         }
+        LocalPath = local;
+        await PushCoreAsync(local, ct);
+    }, cancellable: true);
 
-        await PushCoreAsync(serial, local);
-    }
-
-    /// <summary>右键「拉取...」：文件 → 另存为对话框；目录 → 选择保存位置。</summary>
-    public async Task PullViaDialogAsync()
+    private async Task PushCoreAsync(string local, CancellationToken ct)
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-        var node = SelectedNode;
-        if (node is null || node.IsPlaceholder)
+
+        var target = TargetDirForPush();
+        Status = string.Format(Strings.Files_PushingFormat, Path.GetFileName(local), target);
+        var r = await AppSession.Adb.PushAsync(serial, local, target, ct);
+        if (!r.Success) { SetErrorFormat(Strings.Files_PushFailedFormat, r.Combined.Trim()); return; }
+
+        SetStatus(string.Format(Strings.Files_PushDoneFormat, target), StatusKind.Success);
+        await SafeReloadAsync(FindNode(RootNodes, target), ct);
+    }
+
+    /// <summary>本机保存目录：地址栏里的文字 > 设置里记住的 > 桌面\AdbToolkit。</summary>
+    private string? ResolveLocalDir()
+    {
+        var dir = LocalDir.Trim().Trim('"');
+        if (dir.Length == 0) dir = _localDir;
+        if (File.Exists(dir))
         {
-            Status = Strings.Files_SelectPullTarget;
-            return;
+            SetError(Strings.Files_InvalidLocalDir);
+            return null;
         }
+        LocalDir = dir;
+        AppSession.Settings.FilesLocalDir = dir;
+        AppSession.Settings.Save();
+        return dir;
+    }
 
-        if (!node.IsExpandable)
+    /// <summary>右栏「拉取」：拉取树中选中的项到本机保存目录。未选中时不做任何事（以前会拉整个根路径）。</summary>
+    private async Task PullSelectedAsync(CancellationToken ct)
+    {
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        if (SelectedNode is not { IsPlaceholder: false } node) { SetError(Strings.Files_SelectPullTarget); return; }
+
+        var localDir = ResolveLocalDir();
+        if (localDir is null) return;
+
+        // 整个目录可能很大，先确认
+        if (node.IsExpandable)
         {
-            var dlg = new Microsoft.Win32.SaveFileDialog
-            {
-                Title = Strings.Files_SaveAsTitle,
-                FileName = node.Name,
-            };
-            if (dlg.ShowDialog() != true) { Status = Strings.Common_Cancelled; return; }
+            var confirm = ConfirmWindow.Show(Strings.Files_PullTitle,
+                string.Format(Strings.Files_PullDirConfirmFormat, node.FullPath, localDir));
+            if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+        }
+        await PullCoreAsync(serial, node.FullPath, localDir, isDirectory: true, ct);
+    }
 
-            Status = string.Format(Strings.Files_PullingFormat, node.FullPath);
-            var r = await AppSession.Adb.PullAsync(serial, node.FullPath, dlg.FileName);
-            Status = r.Success
-                ? string.Format(Strings.Files_PulledToFormat, dlg.FileName)
-                : string.Format(Strings.Files_PullFailedFormat, r.Combined.Trim());
+    /// <summary>右键「拉取到本机...」：文件 → 另存为对话框；目录 → 选择保存位置。</summary>
+    public Task PullViaDialogAsync() => RunBusyAsync(async ct =>
+    {
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        if (SelectedNode is not { IsPlaceholder: false } node) { SetError(Strings.Files_SelectPullTarget); return; }
+
+        string local;
+        if (node.IsExpandable)
+        {
+            var folder = Dialogs.PickFolder(Strings.Files_PickSaveFolder);
+            if (folder is null) { Status = Strings.Common_Cancelled; return; }
+            local = folder;
         }
         else
         {
-            var folder = PickFolder(Strings.Files_PickSaveFolder);
-            if (folder is null) { Status = Strings.Files_NoSaveFolderPicked; return; }
-
-            Status = string.Format(Strings.Files_PullingFormat, node.FullPath);
-            var r = await AppSession.Adb.PullAsync(serial, node.FullPath, folder);
-            Status = r.Success
-                ? string.Format(Strings.Files_PulledToFormat, folder)
-                : string.Format(Strings.Files_PullFailedFormat, r.Combined.Trim());
+            var dlg = new Microsoft.Win32.SaveFileDialog { Title = Strings.Files_SaveAsTitle, FileName = node.Name };
+            if (dlg.ShowDialog() != true) { Status = Strings.Common_Cancelled; return; }
+            local = dlg.FileName;
         }
-    }
+        await PullCoreAsync(serial, node.FullPath, local, isDirectory: node.IsExpandable, ct);
+    }, cancellable: true);
 
-    /// <summary>右键「新建文件夹...」：输入名称后在选中目录下创建。</summary>
-    public async Task CreateDirViaDialogAsync()
+    /// <summary>local 是目录时整个拷入该目录（不存在则创建）；是文件路径时作为另存为的目标。</summary>
+    private async Task PullCoreAsync(string serial, string devicePath, string local, bool isDirectory, CancellationToken ct)
     {
-        var serial = DeviceStore.SelectedSerial;
-        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-        var parent = ParentNodeForCreate();
-        var parentPath = parent?.FullPath ?? RootPath.Trim();
-
-        var name = InputDialogWindow.Show(Strings.Files_NewDirCaption,
-            string.Format(Strings.Files_NewDirPromptFormat, parentPath), Strings.Files_NewDirDefaultName);
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        var target = JoinPath(parentPath, name.Trim());
-        var r = await AppSession.Adb.RunShellAsync($"mkdir {Quote(target)}", serial);
-        if (!r.Success)
-        {
-            Status = string.Format(Strings.Files_CreateFailedFormat, r.Combined.Trim());
-            return;
-        }
-
-        Status = string.Format(Strings.Files_CreatedFormat, target);
-        NewDirName = "";
-        // 父节点已展开则刷新；未展开则等下次展开时自然加载
-        if (parent is { ChildrenLoaded: true }) await ReloadNodeAsync(parent);
-        else if (parent is null) await ReloadNodeAsync(null);
+        if (isDirectory) Directory.CreateDirectory(local);
+        Status = string.Format(Strings.Files_PullingFormat, devicePath);
+        var r = await AppSession.Adb.PullAsync(serial, devicePath, local, ct);
+        if (r.Success) SetStatus(string.Format(Strings.Files_PulledToFormat, local), StatusKind.Success);
+        else SetErrorFormat(Strings.Files_PullFailedFormat, r.Combined.Trim());
     }
 
     private void BrowseLocal()
@@ -475,35 +540,19 @@ public class FilesViewModel : ObservableObject
         if (dialog.ShowDialog() == true) LocalPath = dialog.FileName;
     }
 
-    private async Task PullAsync()
+    private void BrowseLocalDir()
     {
-        var serial = DeviceStore.SelectedSerial;
-        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-
-        var devicePath = SelectedNode is { IsPlaceholder: false } s
-            ? s.FullPath
-            : RootPath.Trim();
-
-        Directory.CreateDirectory(LocalDir);
-        Status = string.Format(Strings.Files_PullingFormat, devicePath);
-        var r = await AppSession.Adb.PullAsync(serial, devicePath, LocalDir);
-        Status = r.Success
-            ? string.Format(Strings.Files_PulledToFormat, LocalDir)
-            : string.Format(Strings.Files_PullFailedFormat, r.Combined.Trim());
+        var folder = Dialogs.PickFolder(Strings.Files_PickLocalDir, LocalDir);
+        if (folder != null) LocalDir = folder;
     }
 
     private void OpenLocalFolder()
     {
-        Directory.CreateDirectory(LocalDir);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = LocalDir,
-            UseShellExecute = true,
-        });
+        var dir = LocalDir.Trim();
+        if (dir.Length == 0 || File.Exists(dir)) dir = _localDir;
+        Directory.CreateDirectory(dir);
+        Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
     }
-
-    private static string Quote(string path) =>
-        string.IsNullOrWhiteSpace(path) || !path.Contains(' ') ? path : $"\"{path}\"";
 
     /// <summary>复制选中节点的完整设备路径（右键菜单）。</summary>
     public void CopySelectedPath()
@@ -516,7 +565,7 @@ public class FilesViewModel : ObservableObject
         try
         {
             Clipboard.SetText(s.FullPath);
-            Status = string.Format(Strings.Common_CopiedFormat, s.FullPath);
+            SetStatus(string.Format(Strings.Common_CopiedFormat, s.FullPath), StatusKind.Success);
         }
         catch { /* 剪贴板被占用等极端情况 */ }
     }

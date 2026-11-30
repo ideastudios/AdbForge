@@ -186,10 +186,11 @@ public partial class AdbService
     };
 
     /// <summary>
-    /// 启动一个长驻 adb shell 进程（monkey / screenrecord 等），onLine 在线程池线程回调。
+    /// 启动一个长驻 adb shell 进程（monkey / screenrecord 等），onLine / onErrorLine 在线程池线程回调。
+    /// stderr 默认丢弃；需要排查失败原因时传 onErrorLine（如 logcat 起不来的原因）。
     /// </summary>
     public Process StartShellProcess(string serial, string command,
-        Action<string>? onLine = null, Action<int>? onExit = null)
+        Action<string>? onLine = null, Action<int>? onExit = null, Action<string>? onErrorLine = null)
     {
         var psi = CreatePsi($"-s {serial} shell {command}");
         var process = new Process { StartInfo = psi };
@@ -197,6 +198,10 @@ public partial class AdbService
         if (onLine != null)
         {
             process.OutputDataReceived += (_, e) => { if (e.Data != null) onLine(e.Data); };
+        }
+        if (onErrorLine != null)
+        {
+            process.ErrorDataReceived += (_, e) => { if (e.Data != null) onErrorLine(e.Data); };
         }
         process.EnableRaisingEvents = true;
         process.Exited += (_, _) =>
@@ -208,6 +213,9 @@ public partial class AdbService
         if (onLine != null)
         {
             process.BeginOutputReadLine();
+        }
+        if (onErrorLine != null)
+        {
             process.BeginErrorReadLine();
         }
         return process;
@@ -274,7 +282,7 @@ public partial class AdbService
     /// <summary>列出设备目录（ls -la 解析，兼容 toybox/toolbox 两种格式）。</summary>
     public async Task<List<DeviceFile>> ListDirectoryAsync(string serial, string path, CancellationToken ct = default)
     {
-        var result = await RunShellAsync($"ls -la {Quote(path)}", serial, ct);
+        var result = await RunShellAsync($"ls -la {ShellArg(path)}", serial, ct);
         var files = new List<DeviceFile>();
         foreach (var rawLine in result.StdOut.Split('\n'))
         {
@@ -349,7 +357,7 @@ public partial class AdbService
     {
         var sb = new StringBuilder($"screenrecord --bit-rate {bitRateMbps * 1000000} --time-limit {timeLimitSec}");
         if (!string.IsNullOrWhiteSpace(size)) sb.Append($" --size {size}");
-        sb.Append($" {Quote(devicePath)}");
+        sb.Append($" {ShellArg(devicePath)}");
         return StartShellProcess(serial, sb.ToString(), null, onExit);
     }
 
@@ -357,12 +365,12 @@ public partial class AdbService
 
     /// <summary>启动 logcat 长驻流。onLine 在线程池线程回调，调用方自行调度到 UI 线程。</summary>
     public Process StartLogcat(string serial, IReadOnlyList<string> buffers, char minLevel,
-        Action<string> onLine, Action<int>? onExit = null)
+        Action<string> onLine, Action<int>? onExit = null, Action<string>? onErrorLine = null)
     {
         var sb = new StringBuilder($"logcat -v threadtime");
         foreach (var b in buffers) sb.Append($" -b {b}");
         sb.Append($" *:{minLevel}");
-        return StartShellProcess(serial, sb.ToString(), onLine, onExit);
+        return StartShellProcess(serial, sb.ToString(), onLine, onExit, onErrorLine);
     }
 
     /// <summary>清空设备端 logcat 缓冲区。</summary>
@@ -467,6 +475,56 @@ public partial class AdbService
 
     // ==================== 工具 ====================
 
+    /// <summary>
+    /// 给设备端 shell 的一个参数加引号。adb shell 不做转义，参数会被设备上的 sh 再解析一次；
+    /// 只在含空格时才加引号，会让 & ; ( ) $ | 等字符被 shell 解释（文件名、网址里很常见）。
+    /// 统一用单引号包裹，内部单引号按 sh 惯例拆成 '\''（关闭引号、转义单引号、重开引号）。
+    /// </summary>
+    public static string ShellArg(string s) => "'" + s.Replace("'", "'\\''") + "'";
+
+    private static readonly string[] FailureMarkers =
+    {
+        "error", "failed", "failure", "permission denied", "read-only", "not found", "unknown",
+        "exception", "invalid argument", "cannot ", "no such", "not allowed",
+    };
+
+    /// <summary>
+    /// 设备端 shell 命令是否失败。旧版本 Android 上命令出错时 adb shell 也返回 0，
+    /// 所以除退出码外，再看输出里有没有典型的错误字样。
+    /// 只适用于"成功时不会输出这些词"的命令（mkdir / rm / settings put / am start / setprop 等）。
+    /// </summary>
+    public static bool ShellFailed(AdbResult r) =>
+        r.ExitCode != 0 ||
+        FailureMarkers.Any(m => r.Combined.Contains(m, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// 取 dumpsys package 输出里的 requested permissions 块。条目比标题多一层缩进，
+    /// 缩进回退或空行即结束（部分 ROM 各块之间没有空行，只靠空行判断会把后面几段也收进来）。
+    /// </summary>
+    public static List<string> ExtractDumpsysPermissions(string output)
+    {
+        var result = new List<string>();
+        var lines = output.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var header = lines[i].TrimEnd('\r');
+            if (header.Trim() != "requested permissions:") continue;
+
+            var headerIndent = header.Length - header.TrimStart().Length;
+            for (var j = i + 1; j < lines.Length; j++)
+            {
+                var entry = lines[j].TrimEnd('\r');
+                var text = entry.Trim();
+                if (text.Length == 0) break;
+                if (entry.Length - entry.TrimStart().Length <= headerIndent) break;
+                result.Add(text);
+            }
+            break;
+        }
+        return result;
+    }
+
+    /// <summary>给 adb 自身的参数加引号（push / pull / install 的本地与设备路径，不经过设备端 shell）。</summary>
     private static string Quote(string path) =>
         string.IsNullOrWhiteSpace(path) || (!path.Contains(' ') && !path.Contains('\t'))
             ? path
@@ -491,5 +549,47 @@ public partial class AdbService
         }
 
         return candidates.FirstOrDefault(File.Exists) ?? "adb";
+    }
+
+    /// <summary>
+    /// 探测指定路径的 adb 是否可用（运行 adb version），不改动当前全局设置。
+    /// 返回 (是否成功, version 输出或错误信息)。
+    /// </summary>
+    public static async Task<(bool Ok, string Output)> ProbeVersionAsync(string adbPath, CancellationToken ct = default)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = adbPath,
+            Arguments = "version",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        using var process = new Process { StartInfo = psi };
+        try
+        {
+            process.Start();
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+
+        var outTask = process.StandardOutput.ReadToEndAsync(ct);
+        var errTask = process.StandardError.ReadToEndAsync(ct);
+        try
+        {
+            await process.WaitForExitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            throw;
+        }
+        var output = (await outTask + await errTask).Trim();
+        return (process.ExitCode == 0, output);
     }
 }

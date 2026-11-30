@@ -1,73 +1,99 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
 using AdbToolkit.Resources;
 using AdbToolkit.Services;
+using AdbToolkit.Views;
 
 namespace AdbToolkit.ViewModels;
 
 /// <summary>更多工具页：输入法、通知、代理、多用户、权限、Bugreport、Sideload、后台日志、ADB Server。</summary>
-public class MoreToolsViewModel : ObservableObject
+public class MoreToolsViewModel : BusyViewModel
 {
+    /// <summary>首次加载过哪台设备；换设备后重载。</summary>
+    private string? _loadedSerial;
+
     public MoreToolsViewModel()
     {
-        ImeRefreshCommand = new RelayCommand(async () => await RunBusyAsync(LoadImeAsync));
+        Status = Strings.More_Ready;
+
+        ImeRefreshCommand = new RelayCommand(async () => await RunBusyAsync(() => LoadImeAsync()));
         ImeSetCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
-            if (SelectedIme is null) return;
-            var r = await RunShell($"ime set {SelectedIme}");
-            Status = r.Success
-                ? string.Format(Strings.More_ImeSwitchedFormat, SelectedIme)
-                : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
+            if (SelectedIme is null) { Status = Strings.More_PickImeFirst; return; }
+            var r = await RunShell($"ime set {AdbService.ShellArg(SelectedIme)}");
+            if (AdbService.ShellFailed(r))
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(string.Format(Strings.More_ImeSwitchedFormat, SelectedIme), StatusKind.Success);
         }));
 
         NotifyPostCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
             var r = await RunShell(
-                $"cmd notification post -S bigtext -t {Quote(NotifyTitle.Trim())} {Quote(NotifyTag.Trim())} {Quote(NotifyContent.Trim())}");
-            Status = r.Success
-                ? Strings.More_NotifySent
-                : string.Format(Strings.More_NotifyFailedFormat, r.Combined.Trim());
+                $"cmd notification post -S bigtext -t {AdbService.ShellArg(NotifyTitle.Trim())} {AdbService.ShellArg(NotifyTag.Trim())} {AdbService.ShellArg(NotifyContent.Trim())}");
+            if (AdbService.ShellFailed(r))
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(Strings.More_NotifySent, StatusKind.Success);
         }));
         NotifyViewCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
             var r = await RunShell("dumpsys notification --noredact");
             NotifyOutput = r.Combined.Length > 8000 ? r.Combined[..8000] + Strings.More_TruncatedSuffix : r.Combined;
+            Status = Strings.More_NotifyDumped;
         }));
 
         ProxySetCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
-            var r = await RunShell($"settings put global http_proxy {ProxyTarget.Trim()}");
+            var target = ProxyTarget.Trim();
+            if (target.Length == 0) { Status = Strings.More_ProxyEnter; return; }
+            var r = await RunShell($"settings put global http_proxy {AdbService.ShellArg(target)}");
             await LoadProxyAsync();
-            Status = r.Success
-                ? string.Format(Strings.More_ProxySetFormat, ProxyTarget)
-                : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
+            if (AdbService.ShellFailed(r))
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(string.Format(Strings.More_ProxySetFormat, target), StatusKind.Success);
         }));
         ProxyClearCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
-            await RunShell("settings delete global http_proxy");
+            var r = await RunShell("settings delete global http_proxy");
             await LoadProxyAsync();
-            Status = Strings.More_ProxyCleared;
+            if (AdbService.ShellFailed(r))
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(Strings.More_ProxyCleared, StatusKind.Success);
         }));
 
-        UserRefreshCommand = new RelayCommand(async () => await RunBusyAsync(LoadUsersAsync));
+        UserRefreshCommand = new RelayCommand(async () => await RunBusyAsync(() => LoadUsersAsync()));
         UserCreateCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
-            if (NewUserName.Trim().Length == 0) return;
-            var r = await RunShell($"pm create-user {Quote(NewUserName.Trim())}");
-            Status = r.Success ? r.Combined.Trim() : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
+            var name = NewUserName.Trim();
+            if (name.Length == 0) { Status = Strings.More_EnterUserName; return; }
+            var r = await RunShell($"pm create-user {AdbService.ShellArg(name)}");
+            if (AdbService.ShellFailed(r))
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(r.Combined.Trim(), StatusKind.Success);
             await LoadUsersAsync();
         }));
         UserRemoveCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
-            if (SelectedUserText is null) return;
+            if (SelectedUserText is null) { Status = Strings.More_PickUserFirst; return; }
             var id = ExtractUserId(SelectedUserText);
-            if (id is null) return;
+            if (id is null) { SetError(Strings.More_UsersParseFailed); return; }
+
+            // 删用户连带该用户的全部数据，必须确认
+            var confirm = ConfirmWindow.Show(Strings.More_UserRemoveCaption,
+                string.Format(Strings.More_UserRemoveConfirmFormat, id),
+                Strings.Common_Delete, danger: true);
+            if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
+
             var r = await RunShell($"pm remove-user {id}");
-            Status = r.Success
-                ? string.Format(Strings.More_UserRemovedFormat, id)
-                : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
+            if (AdbService.ShellFailed(r))
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(string.Format(Strings.More_UserRemovedFormat, id), StatusKind.Success);
             await LoadUsersAsync();
         }));
 
@@ -76,32 +102,55 @@ public class MoreToolsViewModel : ObservableObject
             var grant = p as string == "grant";
             await RunBusyAsync(async () =>
             {
-                var r = await RunShell($"pm {(grant ? "grant" : "revoke")} {PermPackage.Trim()} {PermName.Trim()}");
-                Status = r.Success
-                    ? string.Format(grant ? Strings.More_PermGrantedFormat : Strings.More_PermRevokedFormat,
-                        PermName, PermPackage)
-                    : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
+                var pkg = PermPackage.Trim();
+                var perm = PermName.Trim();
+                if (pkg.Length == 0 || perm.Length == 0) { Status = Strings.More_PermEnterBoth; return; }
+                var r = await RunShell($"pm {(grant ? "grant" : "revoke")} {AdbService.ShellArg(pkg)} {AdbService.ShellArg(perm)}");
+                if (AdbService.ShellFailed(r))
+                    SetFailed(r.Combined.Trim());
+                else
+                    SetStatus(string.Format(grant ? Strings.More_PermGrantedFormat : Strings.More_PermRevokedFormat,
+                        perm, pkg), StatusKind.Success);
             });
         });
 
-        BugreportCommand = new RelayCommand(async () => await RunBusyAsync(BugreportAsync));
+        BugreportCommand = new RelayCommand(async () => await RunBusyAsync(ct => BugreportAsync(ct), cancellable: true));
         OpenBugreportFolderCommand = new RelayCommand(OpenBugreportFolder);
         ServerKillCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
-            await AppSession.Adb.RunAsync("kill-server");
-            Status = Strings.More_ServerKilled;
+            var r = await AppSession.Adb.RunAsync("kill-server");
+            if (r.ExitCode != 0)
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(Strings.More_ServerKilled, StatusKind.Success);
         }));
         ServerStartCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
-            await AppSession.Adb.RunAsync("start-server");
-            Status = Strings.More_ServerStarted;
+            var r = await AppSession.Adb.RunAsync("start-server");
+            if (r.ExitCode != 0)
+                SetFailed(r.Combined.Trim());
+            else
+                SetStatus(Strings.More_ServerStarted, StatusKind.Success);
         }));
 
-        SideloadCommand = new RelayCommand(async () => await RunBusyAsync(SideloadAsync));
+        SideloadCommand = new RelayCommand(async () => await RunBusyAsync(SideloadAsync, cancellable: true));
 
-        LogBufStartCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogStartAsync), () => !IsDeviceLogRunning);
-        LogBufStopCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogStopAsync), () => IsDeviceLogRunning);
+        LogBufStartCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogStartAsync));
+        LogBufStopCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogStopAsync));
         LogBufPullCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogPullAsync));
+
+        // 换设备后输入法 / 用户 / 代理都是旧设备的，清掉重载
+        DeviceStore.SelectionChanged += (oldSerial, newSerial) =>
+        {
+            if (oldSerial == newSerial) return;
+            _loadedSerial = null;
+            Imes.Clear();
+            Users.Clear();
+            ProxyCurrent = "";
+            OnPropertyChanged(nameof(ProxyCurrentDisplay));
+            if (oldSerial is null) return;
+            Status = Strings.Common_DeviceChanged;
+        };
     }
 
     // ---------- 输入法 ----------
@@ -160,11 +209,6 @@ public class MoreToolsViewModel : ObservableObject
         private set => SetProperty(ref _isDeviceLogRunning, value);
     }
 
-    private bool _busy;
-    public bool IsBusy { get => _busy; private set => SetProperty(ref _busy, value); }
-    private string _status = Strings.More_Ready;
-    public string Status { get => _status; private set => SetProperty(ref _status, value); }
-
     public RelayCommand ImeRefreshCommand { get; }
     public RelayCommand ImeSetCommand { get; }
     public RelayCommand NotifyPostCommand { get; }
@@ -184,34 +228,26 @@ public class MoreToolsViewModel : ObservableObject
     public RelayCommand LogBufStopCommand { get; }
     public RelayCommand LogBufPullCommand { get; }
 
-    private async Task RunBusyAsync(Func<Task> work)
-    {
-        if (IsBusy) return;
-        IsBusy = true;
-        try { await work(); }
-        catch (Exception ex) { Status = string.Format(Strings.Common_ErrorFormat, ex.Message); }
-        finally { IsBusy = false; }
-    }
-
-    private async Task<AdbResult> RunShell(string cmd)
+    private async Task<AdbResult> RunShell(string cmd, CancellationToken ct = default)
     {
         var serial = DeviceStore.SelectedSerial ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
-        return await AppSession.Adb.RunShellAsync(cmd, serial);
+        return await AppSession.Adb.RunShellAsync(cmd, serial, ct);
     }
 
-    private static string Quote(string s) =>
-        string.IsNullOrWhiteSpace(s) || !s.Contains(' ') ? s : $"\"{s}\"";
-
-    public async Task LoadOnNavigateAsync()
+    /// <summary>首次进入加载输入法 / 代理 / 用户；换设备后重新加载。</summary>
+    public Task LoadOnNavigateAsync() => RunBusyAsync(async ct =>
     {
-        if (_proxyCurrent.Length > 0) return;
-        await RunBusyAsync(async () =>
-        {
-            await LoadImeAsync();
-            await LoadProxyAsync();
-            await LoadUsersAsync();
-        });
-    }
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        if (_loadedSerial == serial && Imes.Count > 0) return;
+
+        Status = Strings.Common_Busy;
+        _loadedSerial = serial;
+        await LoadImeAsync();
+        await LoadProxyAsync();
+        await LoadUsersAsync();
+        await RefreshDeviceLogStateAsync(serial, ct);
+    });
 
     // ---------- 输入法 ----------
 
@@ -229,9 +265,11 @@ public class MoreToolsViewModel : ObservableObject
     private async Task LoadProxyAsync()
     {
         var r = await RunShell("settings get global http_proxy");
-        ProxyCurrent = r.StdOut.Trim().Length == 0 || r.StdOut.Trim() == ":0"
+        var value = r.StdOut.Trim();
+        ProxyCurrent = value.Length == 0 || value == ":0" || value == "null"
             ? Strings.More_ProxyNotSet
-            : r.StdOut.Trim();
+            : value;
+        OnPropertyChanged(nameof(ProxyCurrentDisplay));
     }
 
     // ---------- 多用户 ----------
@@ -259,19 +297,21 @@ public class MoreToolsViewModel : ObservableObject
 
     // ---------- Bugreport ----------
 
-    private async Task BugreportAsync()
+    private async Task BugreportAsync(CancellationToken ct)
     {
-        var serial = DeviceStore.SelectedSerial!;
+        var serial = DeviceStore.SelectedSerial
+                     ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "AdbToolkit");
         Directory.CreateDirectory(dir);
         var zip = Path.Combine(dir, $"bugreport_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
 
         Status = Strings.More_BugreportRunning;
-        var r = await AppSession.Adb.RunAsync($"bugreport \"{zip}\"", serial);
+        var r = await AppSession.Adb.RunAsync($"bugreport {AdbService.ShellArg(zip)}", serial, ct);
         BugreportPath = zip;
-        Status = r.Success
-            ? string.Format(Strings.More_BugreportSavedFormat, zip)
-            : string.Format(Strings.More_BugreportFailedFormat, r.Combined.Trim());
+        if (r.Success)
+            SetStatus(string.Format(Strings.More_BugreportSavedFormat, zip), StatusKind.Success);
+        else
+            SetErrorFormat(Strings.More_BugreportFailedFormat, r.Combined.Trim());
     }
 
     private void OpenBugreportFolder()
@@ -283,31 +323,44 @@ public class MoreToolsViewModel : ObservableObject
 
     // ---------- Sideload ----------
 
-    private async Task SideloadAsync()
+    private async Task SideloadAsync(CancellationToken ct)
     {
         var serial = DeviceStore.SelectedSerial;
         var zip = SideloadZip.Trim().Trim('"');
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
         if (zip.Length == 0 || !File.Exists(zip)) { Status = Strings.More_PickValidOta; return; }
 
-        if (MessageBox.Show(Strings.More_SideloadConfirm,
-                "Sideload", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            return;
+        var confirm = ConfirmWindow.Show("Sideload", Strings.More_SideloadConfirm,
+            Strings.More_SideloadRun, danger: true);
+        if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
 
-        var rb = await AppSession.Adb.RunAsync("reboot sideload", serial);
-        if (!rb.Success)
+        var rb = await AppSession.Adb.RunAsync("reboot sideload", serial, ct);
+        if (rb.ExitCode != 0)
         {
-            Status = string.Format(Strings.More_RebootFailedFormat, rb.Combined.Trim());
+            SetErrorFormat(Strings.More_RebootFailedFormat, rb.Combined.Trim());
             return;
         }
 
         Status = Strings.More_WaitingSideload;
-        await AppSession.Adb.RunAsync("wait-for-sideload", serial);
+        // wait-for-sideload 可能一直等下去：最多等 90 秒，超时给出明确提示（应用取消同样走"已取消"）
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(90));
+        try
+        {
+            await AppSession.Adb.RunAsync("wait-for-sideload", serial, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            SetError(Strings.More_SideloadTimeout);
+            return;
+        }
+
         Status = Strings.More_SideloadPushing;
-        var r = await AppSession.Adb.RunAsync($"sideload \"{zip}\"", serial);
-        Status = r.Success
-            ? Strings.More_SideloadDone
-            : string.Format(Strings.More_SideloadFailedFormat, r.Combined.Trim());
+        var r = await AppSession.Adb.RunAsync($"sideload {AdbService.ShellArg(zip)}", serial, ct);
+        if (r.Success)
+            SetStatus(Strings.More_SideloadDone, StatusKind.Success);
+        else
+            SetErrorFormat(Strings.More_SideloadFailedFormat, r.Combined.Trim());
     }
 
     // ---------- 设备端后台日志 ----------
@@ -318,29 +371,48 @@ public class MoreToolsViewModel : ObservableObject
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
 
         var buf = SelectedLogBuffer == "all" ? "-b all" : $"-b {SelectedLogBuffer}";
-        await AppSession.Adb.RunShellAsync(
-            $"sh -c \"nohup logcat -v time {buf} > /sdcard/adbtoolkit_logcat.txt 2>&1 &\"", serial);
-        IsDeviceLogRunning = true;
-        Status = Strings.More_DeviceLogStarted;
+        var r = await AppSession.Adb.RunShellAsync(
+            "sh -c 'nohup logcat -v time " + buf + " > /sdcard/adbtoolkit_logcat.txt 2>&1 &'", serial);
+        // nohup 起进程需要一点时间，立刻 pidof 会误判为没起来
+        await Task.Delay(600);
+        var running = await RefreshDeviceLogStateAsync(serial);
+        if (running)
+            SetStatus(Strings.More_DeviceLogStarted, StatusKind.Success);
+        else
+            SetError(Strings.More_DeviceLogStartFailed);
     }
 
     private async Task DeviceLogStopAsync()
     {
-        var serial = DeviceStore.SelectedSerial!;
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
         await AppSession.Adb.RunShellAsync("kill $(pidof logcat) 2>/dev/null", serial);
-        IsDeviceLogRunning = false;
-        Status = Strings.More_DeviceLogStopped;
+        var running = await RefreshDeviceLogStateAsync(serial);
+        if (running)
+            SetError(Strings.More_DeviceLogStopFailed);
+        else
+            SetStatus(Strings.More_DeviceLogStopped, StatusKind.Success);
+    }
+
+    /// <summary>用 pidof 查设备端 logcat 是否在跑，刷新按钮状态（应用重启后也能恢复真实状态）。</summary>
+    private async Task<bool> RefreshDeviceLogStateAsync(string serial, CancellationToken ct = default)
+    {
+        var r = await AppSession.Adb.RunShellAsync("pidof logcat", serial, ct);
+        IsDeviceLogRunning = r.StdOut.Trim().Length > 0;
+        return IsDeviceLogRunning;
     }
 
     private async Task DeviceLogPullAsync()
     {
-        var serial = DeviceStore.SelectedSerial!;
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "AdbToolkit");
         Directory.CreateDirectory(dir);
         var local = Path.Combine(dir, $"device_log_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
         var r = await AppSession.Adb.PullAsync(serial, "/sdcard/adbtoolkit_logcat.txt", local);
-        Status = r.Success
-            ? string.Format(Strings.More_DeviceLogPulledFormat, local)
-            : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
+        if (r.Success)
+            SetStatus(string.Format(Strings.More_DeviceLogPulledFormat, local), StatusKind.Success);
+        else
+            SetErrorFormat(Strings.Common_FailedFormat, r.Combined.Trim());
     }
 }

@@ -9,17 +9,31 @@ using System.Windows.Threading;
 using AdbToolkit.Models;
 using AdbToolkit.Resources;
 using AdbToolkit.Services;
+using AdbToolkit.Views;
 
 namespace AdbToolkit.ViewModels;
 
-/// <summary>Logcat 查看器：抓取、着色、过滤、保存。</summary>
-public class LogcatViewModel : ObservableObject
+/// <summary>
+/// Logcat 查看器：抓取、着色、过滤、保存。
+/// 抓取进程由页面持有，但不再随页面切走而停止（页面缓存复用，进程一直活着）；
+/// 换设备 / 应用退出时由 DeviceStore 事件与静态 ShutdownAll 收尾。
+/// </summary>
+public class LogcatViewModel : BusyViewModel
 {
     /// <summary>每个刷新周期最多上屏的行数（高频日志时保护 UI 线程）。</summary>
     private const int MaxFlushPerTick = 300;
 
+    /// <summary>单个刷新周期最多从队列搬走的行数（其余留到下个周期，防止单次卡顿）。</summary>
+    private const int MaxDrainPerTick = 3000;
+
     /// <summary>屏显最大行数，超过后移除最老的。</summary>
     private const int MaxDisplayEntries = 5000;
+
+    /// <summary>异常退出时随状态展示的 stderr 末尾行数。</summary>
+    private const int ErrorTailLines = 3;
+
+    /// <summary>所有存活页面的抓取进程，应用退出时统一结束（LogcatViewModel 与页面同生命周期）。</summary>
+    private static readonly List<LogcatViewModel> Alive = new();
 
     private readonly List<LogEntry> _all = new();
     private readonly Queue<LogEntry> _pending = new();
@@ -27,7 +41,49 @@ public class LogcatViewModel : ObservableObject
     private readonly DispatcherTimer _flushTimer;
 
     private Process? _process;
-    private long _droppedDisplay;
+
+    /// <summary>抓取绑定设备。换设备时据此判断是否需要停止。</summary>
+    private string? _captureSerial;
+
+    /// <summary>用户主动停止时不走"进程已退出"的报错分支。</summary>
+    private bool _userStop;
+
+    /// <summary>最近的 stderr 行（logcat 起不来时的真实原因）。</summary>
+    private readonly Queue<string> _stderrTail = new();
+
+    /// <summary>暂停显示：进程与内存缓冲照常，只是不再往列表里加行；取消暂停后从缓冲回填。</summary>
+    private bool _paused;
+
+    public bool IsPaused
+    {
+        get => _paused;
+        set
+        {
+            if (!SetProperty(ref _paused, value)) return;
+            // 兑现提示文案：取消暂停时把暂停期间落在缓冲里的行回填到列表
+            if (!value && IsCapturing) BackfillFromBuffer();
+        }
+    }
+
+    /// <summary>用内存缓冲的最新一批行重建屏显列表（保留筛选）。</summary>
+    private void BackfillFromBuffer()
+    {
+        LogEntry[] snapshot;
+        lock (_sync) snapshot = _all.ToArray();
+        var tail = snapshot.Length > MaxDisplayEntries ? snapshot[^MaxDisplayEntries..] : snapshot;
+
+        Entries.Clear();
+        foreach (var e in tail) Entries.Add(e);
+        FilteredView.Refresh();
+    }
+
+    /// <summary>保存时只写当前筛选结果，而不是完整缓冲。</summary>
+    private bool _saveFilteredOnly;
+    public bool SaveFilteredOnly
+    {
+        get => _saveFilteredOnly;
+        set => SetProperty(ref _saveFilteredOnly, value);
+    }
 
     public LogcatViewModel()
     {
@@ -39,12 +95,40 @@ public class LogcatViewModel : ObservableObject
 
         Buffers = new List<string> { "all", "main", "system", "crash", "events", "kernel", "radio" };
         Levels = new List<string> { "V", "D", "I", "W", "E" };
+        Status = Strings.Logcat_NotStarted;
 
         StartCommand = new RelayCommand(StartCapture, () => !IsCapturing);
         StopCommand = new RelayCommand(StopCapture, () => IsCapturing);
-        ClearCommand = new RelayCommand(async () => await ClearAsync(), () => !IsCapturing);
+        ClearCommand = new RelayCommand(ClearScreen);
+        ClearDeviceCommand = new RelayCommand(async () => await ClearDeviceBufferAsync());
         SaveCommand = new RelayCommand(SaveToFile, () => _all.Count > 0);
+
+        lock (Alive) Alive.Add(this);
+
+        // 换设备时抓取必须停：继续抓旧设备会误导排查；恢复抓取交给用户（参数可能也要换）
+        DeviceStore.SelectionChanged += (oldSerial, newSerial) =>
+        {
+            if (oldSerial == newSerial || _captureSerial == null) return;
+            if (_captureSerial == newSerial) return;
+            if (IsCapturing) StopCaptureCore(userStop: true);
+            Status = Strings.Logcat_DeviceSwitched;
+        };
     }
+
+    /// <summary>应用退出时结束所有抓取进程，避免残留 adb logcat 客户端。</summary>
+    public static void ShutdownAll()
+    {
+        lock (Alive)
+        {
+            foreach (var vm in Alive) vm.StopCaptureCore(userStop: true);
+            Alive.Clear();
+        }
+    }
+
+    /// <summary>切回页面时恢复自动滚动定时器（Unloaded 时停掉了）。</summary>
+    public void ResumeDisplay() => _flushTimer.Start();
+
+    public void SuspendDisplay() => _flushTimer.Stop();
 
     public ObservableCollection<LogEntry> Entries { get; } = new();
 
@@ -58,14 +142,22 @@ public class LogcatViewModel : ObservableObject
     public string SelectedBuffer
     {
         get => _selectedBuffer;
-        set => SetProperty(ref _selectedBuffer, value);
+        set
+        {
+            if (SetProperty(ref _selectedBuffer, value) && IsCapturing)
+                Status = Strings.Logcat_ParamChangedHint;
+        }
     }
 
     private string _selectedLevel = "V";
     public string SelectedLevel
     {
         get => _selectedLevel;
-        set => SetProperty(ref _selectedLevel, value);
+        set
+        {
+            if (SetProperty(ref _selectedLevel, value) && IsCapturing)
+                Status = Strings.Logcat_ParamChangedHint;
+        }
     }
 
     private string _tagFilter = "";
@@ -102,16 +194,10 @@ public class LogcatViewModel : ObservableObject
         private set => SetProperty(ref _isCapturing, value);
     }
 
-    private string _status = Strings.Logcat_NotStarted;
-    public string Status
-    {
-        get => _status;
-        private set => SetProperty(ref _status, value);
-    }
-
     public RelayCommand StartCommand { get; }
     public RelayCommand StopCommand { get; }
     public RelayCommand ClearCommand { get; }
+    public RelayCommand ClearDeviceCommand { get; }
     public RelayCommand SaveCommand { get; }
 
     // ---------- 抓取 ----------
@@ -125,9 +211,18 @@ public class LogcatViewModel : ObservableObject
             return;
         }
 
-        StopCapture();
-        lock (_sync) _all.Clear();
-        Entries.Clear();
+        // 重新开始会清空当前日志，先确认
+        if (_all.Count > 0)
+        {
+            var confirm = ConfirmWindow.Show(Strings.Logcat_StartCapture,
+                string.Format(Strings.Logcat_RestartConfirmFormat, _all.Count),
+                Strings.Logcat_StartCapture);
+            if (confirm is not { Ok: true }) return;
+        }
+
+        StopCaptureCore(userStop: true);
+        ClearScreenBuffers();
+        _stderrTail.Clear();
 
         var buffers = SelectedBuffer == "all"
             ? new[] { "all" }
@@ -135,29 +230,89 @@ public class LogcatViewModel : ObservableObject
 
         try
         {
-            _process = AppSession.Adb.StartLogcat(
+            // 退出回调必须比对进程引用：重启抓取后旧进程的回调直接丢弃，
+            // 否则 Kill 旧进程的退出事件会在新抓取启动后送达，误把新抓取当成"进程退出"
+            Process? proc = null;
+            proc = AppSession.Adb.StartLogcat(
                 serial, buffers, SelectedLevel[0],
                 OnLineReceived,
-                code =>
+                code => Application.Current.Dispatcher.BeginInvoke(() =>
                 {
-                    // onExit 来自线程池线程，需调度回 UI 线程
-                    Application.Current.Dispatcher.BeginInvoke(() =>
+                    if (proc is null || !ReferenceEquals(_process, proc)) return;
+                    OnProcessExited();
+                }),
+                onErrorLine: line =>
+                {
+                    // 同理：旧进程晚到的 stderr 不写进新一轮的记录
+                    if (proc is null || !ReferenceEquals(_process, proc)) return;
+                    lock (_sync)
                     {
-                        IsCapturing = false;
-                        _flushTimer.Stop();
-                        Status = string.Format(Strings.Logcat_ProcessExitedFormat, code);
-                    });
+                        _stderrTail.Enqueue(line);
+                        while (_stderrTail.Count > ErrorTailLines) _stderrTail.Dequeue();
+                    }
                 });
+            _process = proc;
         }
         catch (Exception ex)
         {
-            Status = ex.Message;
+            SetStatus(ex.Message, StatusKind.Error);
             return;
         }
 
+        _captureSerial = serial;
+        _userStop = false;
         IsCapturing = true;
         _flushTimer.Start();
         Status = string.Format(Strings.Logcat_CapturingFormat, serial, SelectedBuffer, SelectedLevel);
+    }
+
+    private void StopCapture()
+    {
+        StopCaptureCore(userStop: true);
+        FlushPending(); // 把停止前最后一批行落进列表与保存缓冲
+        SetStatus(string.Format(Strings.Logcat_StoppedFormat, _all.Count), StatusKind.Success);
+    }
+
+    /// <summary>停止抓取进程。userStop=false 时（进程自己退出）保留 stderr 供展示。</summary>
+    private void StopCaptureCore(bool userStop)
+    {
+        _userStop = userStop;
+        _captureSerial = null;
+        var p = _process;
+        _process = null;
+        IsCapturing = false;
+        _flushTimer.Stop();
+        if (p is null) return;
+
+        try
+        {
+            if (!p.HasExited) p.Kill(entireProcessTree: true);
+        }
+        catch { /* 可能已退出 */ }
+        finally
+        {
+            p.Dispose();
+        }
+    }
+
+    /// <summary>进程退出回调：主动停止不打扰；异常退出带出退出码与 stderr 末尾。</summary>
+    private void OnProcessExited()
+    {
+        if (!IsCapturing) return;
+        IsCapturing = false;
+        _captureSerial = null;
+        _flushTimer.Stop();
+        FlushPending();
+
+        if (_userStop) return;
+
+        string[] tail;
+        lock (_sync) tail = _stderrTail.ToArray();
+        var detail = tail.Length > 0 ? string.Join(" / ", tail) : "";
+        if (detail.Length > 0)
+            SetStatus(string.Format(Strings.Logcat_ExitWithReasonFormat, detail), StatusKind.Error);
+        else
+            SetError(Strings.Logcat_ProcessExitedNoReason);
     }
 
     private void OnLineReceived(string line)
@@ -185,28 +340,20 @@ public class LogcatViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 把进程线程收到的行批量搬到 UI 集合。
-    /// 限流：每周期最多上屏 MaxFlushPerTick 行，过载时丢最老的显示行，防止 UI 线程被打爆。
+    /// 把队列里的行批量搬进内存缓冲与屏显列表。
+    /// 内存缓冲每周期多搬一些；屏显每周期最多 MaxFlushPerTick 行（高频时丢的只是显示，不丢保存内容）。
+    /// 暂停显示时只更新内存缓冲，不动列表。
     /// </summary>
     private void FlushPending()
     {
         LogEntry[] batch;
-        long droppedNow;
         lock (_sync)
         {
             if (_pending.Count == 0) return;
-            // 过载保护：积压超过 3 个周期的量时，只保留最新的 MaxFlushPerTick 行
-            droppedNow = 0;
-            if (_pending.Count > MaxFlushPerTick * 3)
-            {
-                droppedNow = _pending.Count - MaxFlushPerTick;
-                for (var i = 0; i < droppedNow; i++) _pending.Dequeue();
-            }
-            var n = Math.Min(_pending.Count, MaxFlushPerTick);
+            var n = Math.Min(_pending.Count, MaxDrainPerTick);
             batch = new LogEntry[n];
             for (var i = 0; i < n; i++) batch[i] = _pending.Dequeue();
         }
-        _droppedDisplay += droppedNow;
 
         lock (_sync)
         {
@@ -216,47 +363,54 @@ public class LogcatViewModel : ObservableObject
             if (overflow > 0) _all.RemoveRange(0, overflow);
         }
 
-        foreach (var e in batch) Entries.Add(e);
+        if (IsPaused)
+        {
+            Status = string.Format(Strings.Logcat_PausedFormat, _all.Count);
+            return;
+        }
 
-        // 屏显裁剪（保存仍取 _all，两者独立）
+        // 屏显只取最新的 MaxFlushPerTick 行，其余等待下个周期（不再丢保存内容）
+        var display = batch.Length > MaxFlushPerTick
+            ? batch[^MaxFlushPerTick..]
+            : batch;
+
+        foreach (var e in display) Entries.Add(e);
+
+        // 屏显裁剪
         var displayOverflow = Entries.Count - MaxDisplayEntries;
         if (displayOverflow > 0)
         {
             for (var i = 0; i < displayOverflow; i++) Entries.RemoveAt(0);
         }
 
-        Status = _droppedDisplay > 0
-            ? string.Format(Strings.Logcat_CapturingOverflowFormat, _all.Count, _droppedDisplay)
-            : string.Format(Strings.Logcat_CapturingBufferFormat, _all.Count);
+        Status = string.Format(Strings.Logcat_CapturingBufferFormat, _captureSerial, _all.Count);
     }
 
-    private void StopCapture()
+    /// <summary>仅清空屏显与保存缓冲，不碰设备。</summary>
+    private void ClearScreen()
     {
-        var p = _process;
-        _process = null;
-        IsCapturing = false;
-        _flushTimer.Stop();
-        if (p is null) return;
-
-        try
-        {
-            if (!p.HasExited) p.Kill(entireProcessTree: true);
-        }
-        catch { /* 可能已退出 */ }
-        finally
-        {
-            p.Dispose();
-        }
+        ClearScreenBuffers();
+        Status = Strings.Logcat_ScreenCleared;
     }
 
-    private async Task ClearAsync()
+    private void ClearScreenBuffers()
+    {
+        lock (_sync)
+        {
+            _all.Clear();
+            _pending.Clear();
+        }
+        Entries.Clear();
+        FilteredView.Refresh();
+    }
+
+    /// <summary>清除设备端的 logcat 缓冲区（logcat -b all -c）。</summary>
+    private async Task ClearDeviceBufferAsync()
     {
         var serial = DeviceStore.SelectedSerial;
-        if (serial is null) return;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
         await AppSession.Adb.ClearLogcatAsync(serial);
-        lock (_sync) _all.Clear();
-        Entries.Clear();
-        Status = Strings.Logcat_Cleared;
+        SetStatus(Strings.Logcat_DeviceBufferCleared, StatusKind.Success);
     }
 
     // ---------- 过滤 ----------
@@ -289,7 +443,15 @@ public class LogcatViewModel : ObservableObject
         if (dialog.ShowDialog() != true) return;
 
         LogEntry[] snapshot;
-        lock (_sync) snapshot = _all.ToArray();
+        if (SaveFilteredOnly)
+        {
+            // 筛选视图的当前内容（与屏显一致）
+            snapshot = FilteredView.OfType<LogEntry>().ToArray();
+        }
+        else
+        {
+            lock (_sync) snapshot = _all.ToArray();
+        }
 
         var sb = new StringBuilder();
         foreach (var e in snapshot)
@@ -299,9 +461,6 @@ public class LogcatViewModel : ObservableObject
                 : $"{e.Time} {e.Pid,5} {e.Tid,5} {e.Level} {e.Tag}: {e.Message}");
         }
         File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8);
-        Status = string.Format(Strings.Logcat_SavedFormat, snapshot.Length, dialog.FileName);
+        SetStatus(string.Format(Strings.Logcat_SavedFormat, snapshot.Length, dialog.FileName), StatusKind.Success);
     }
-
-    /// <summary>离开页面时由 View 调用，确保子进程被回收。</summary>
-    public void Shutdown() => StopCapture();
 }

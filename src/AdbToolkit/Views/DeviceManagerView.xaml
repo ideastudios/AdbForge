@@ -194,16 +194,22 @@
             <Border Style="{StaticResource Card}" Padding="16" Margin="0,12,0,0">
                 <StackPanel>
                     <TextBlock Text="{x:Static res:Strings.DevMgr_WirelessTitle}" Style="{StaticResource CardTitle}"/>
-                    <TextBlock Text="{x:Static res:Strings.DevMgr_DeviceAddr}" FontSize="11.5"
+                    <TextBlock Text="{x:Static res:Strings.DevMgr_ConnectAddr}" FontSize="11.5"
                                Foreground="{StaticResource Text.Secondary}" Margin="0,0,0,4"/>
                     <TextBox Text="{Binding ConnectTarget, UpdateSourceTrigger=PropertyChanged}"
+                             FontFamily="Consolas"/>
+                    <TextBlock Text="{x:Static res:Strings.DevMgr_PairTarget}" FontSize="11.5"
+                               Foreground="{StaticResource Text.Secondary}" Margin="0,8,0,4"/>
+                    <TextBox Text="{Binding PairTarget, UpdateSourceTrigger=PropertyChanged}"
                              FontFamily="Consolas"/>
                     <TextBlock Text="{x:Static res:Strings.DevMgr_PairCode}" FontSize="11.5"
                                Foreground="{StaticResource Text.Secondary}" Margin="0,8,0,4"/>
                     <TextBox Text="{Binding PairCode, UpdateSourceTrigger=PropertyChanged}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="{x:Static res:Strings.DevMgr_PairAndConnect}" Style="{StaticResource BtnAccent}"
+                        <Button Content="{x:Static res:Strings.DevMgr_Connect}" Style="{StaticResource BtnAccent}"
                                 Command="{Binding ConnectCommand}"/>
+                        <Button Content="{x:Static res:Strings.DevMgr_Pair}" Margin="8,0,0,0"
+                                Command="{Binding PairCommand}"/>
                         <Button Content="{x:Static res:Strings.DevMgr_Disconnect}" Margin="8,0,0,0"
                                 Command="{Binding DisconnectCommand}"/>
                     </StackPanel>

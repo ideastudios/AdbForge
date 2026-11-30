@@ -30,6 +30,27 @@ public class FileTreeNode : ObservableObject
     /// <summary>占位节点（加载中…），仅用于让展开箭头出现。</summary>
     public bool IsPlaceholder { get; init; }
 
+    private bool _isLoading;
+
+    /// <summary>正在加载子项。每个节点各自维护，避免全局标志把第二次展开请求丢掉。</summary>
+    public bool IsLoading
+    {
+        get => _isLoading;
+        set => SetProperty(ref _isLoading, value);
+    }
+
+    private bool _loadFailed;
+
+    /// <summary>上次展开读取失败（无权限、软链指向文件等），节点显示为带锁的叶子。</summary>
+    public bool LoadFailed
+    {
+        get => _loadFailed;
+        set
+        {
+            if (SetProperty(ref _loadFailed, value)) OnPropertyChanged(nameof(Glyph));
+        }
+    }
+
     public FileTreeNode? Parent { get; set; }
 
     public ObservableCollection<FileTreeNode> Children { get; } = new();
@@ -57,7 +78,7 @@ public class FileTreeNode : ObservableObject
         set => SetProperty(ref _isSelected, value);
     }
 
-    public string Glyph => IsExpandable ? "\uE8B7" : "\uE7C3"; // 文件夹 / 文件
+    public string Glyph => LoadFailed ? "\uE72E" : IsExpandable ? "\uE8B7" : "\uE7C3"; // 锁 / 文件夹 / 文件
 
     public string SizeText => IsPlaceholder || IsExpandable ? "" : DeviceFile.FormatSize(Size);
 

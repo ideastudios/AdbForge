@@ -112,7 +112,8 @@ dotnet run --project src/AdbToolkit
 <summary><b>📦 Managing apps</b></summary>
 
 - Refresh → search → right-click to extract the APK / open app details (permissions, all activities)
-- "Fetch app name" pulls the APK and parses the manifest for the real display name (cached locally)
+- App names load together with the list: a bundled on-device helper asks the system PackageManager for the already-resolved labels (device language, sub-second, no APK pull)
+- "Fetch app name" and app details use the same helper; on devices where it is unavailable the app falls back to pulling the APK and parsing the manifest (cached locally)
 - Uninstall keeps data optionally; pre-installed apps can be disabled without root ("Show system apps")
 
 </details>
@@ -184,6 +185,7 @@ Helper scripts:
 | `scripts/make-banner.ps1` / `make-banner-en.ps1` | Regenerate README banners |
 | `scripts/capture-ui.ps1` | Capture the running app window to `docs/images/` |
 | `scripts/take-screenshots.ps1` | Full screenshot pipeline (auto page navigation) |
+| `tools/device-helper/build.ps1` | Build the on-device app-info helper (`AppInfoHelper.java` → the bundled `appinfo-helper.jar`; needs a JDK and Android SDK build-tools) |
 
 ## 🗺️ Roadmap
 

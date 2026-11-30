@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using AdbToolkit.Resources;
+using AdbToolkit.ViewModels;
 using AdbToolkit.Services;
 
 namespace AdbToolkit;
@@ -46,6 +47,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        LogcatViewModel.ShutdownAll(); // 结束还在跑的 logcat 抓取进程
+        ScreenInputViewModel.ShutdownAll(); // 结束录屏与 Monkey
         TrayService.Dispose();
         LogService.Info($"应用退出（code {e.ApplicationExitCode}）");
         base.OnExit(e);

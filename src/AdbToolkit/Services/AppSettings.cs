@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AdbToolkit.Services;
 
@@ -14,6 +15,9 @@ public class AppSettings
 
     /// <summary>Logcat 内存中保留的最大行数。</summary>
     public int LogcatBufferLines { get; set; } = 5000;
+
+    /// <summary>截图 / 录屏保存目录（屏幕与输入页记住位置）。</summary>
+    public string ScreenShotDir { get; set; } = "";
 
     /// <summary>上次 APK 提取目录（提取对话框记住位置）。</summary>
     public string LastExtractDir { get; set; } = "";
@@ -30,6 +34,22 @@ public class AppSettings
     /// <summary>更新服务器地址（托管版本描述 JSON）；为空表示不检查。</summary>
     public string UpdateUrl { get; set; } = "";
 
+    /// <summary>文件页上次的根路径与本机保存目录（重启后恢复）。</summary>
+    public string FilesRootPath { get; set; } = "";
+
+    public string FilesLocalDir { get; set; } = "";
+
+    /// <summary>主窗口位置与大小（正常退出时记录，下次启动恢复）。</summary>
+    public double WindowLeft { get; set; } = double.NaN;
+
+    public double WindowTop { get; set; } = double.NaN;
+
+    public double WindowWidth { get; set; } = double.NaN;
+
+    public double WindowHeight { get; set; } = double.NaN;
+
+    public bool WindowMaximized { get; set; }
+
     /// <summary>是否已完成首次运行引导。</summary>
     public bool FirstRunDone { get; set; }
 
@@ -41,6 +61,28 @@ public class AppSettings
 
     private static string FilePath => Path.Combine(Dir, "settings.json");
 
+    /// <summary>
+    /// 序列化选项。窗口位置字段未记录时是 double.NaN，而 NaN / Infinity 不是合法 JSON，
+    /// 默认序列化会抛异常——用转换器把它们写成 null，读取时还原为 NaN。
+    /// </summary>
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        Converters = { new NaNDoubleConverter() },
+    };
+
+    private sealed class NaNDoubleConverter : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.Number ? reader.GetDouble() : double.NaN;
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options)
+        {
+            if (double.IsFinite(value)) writer.WriteNumberValue(value);
+            else writer.WriteNullValue();
+        }
+    }
+
     public static AppSettings Load()
     {
         try
@@ -50,7 +92,7 @@ public class AppSettings
                 var json = File.ReadAllText(FilePath);
                 // 兼容 PowerShell Set-Content -Encoding UTF8 写入的 BOM（否则 JSON 解析失败、设置全部回退默认）
                 if (json.Length > 0 && json[0] == '\uFEFF') json = json[1..];
-                var settings = JsonSerializer.Deserialize<AppSettings>(json);
+                var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOpts);
                 if (settings != null) return settings;
             }
         }
@@ -64,9 +106,6 @@ public class AppSettings
     public void Save()
     {
         Directory.CreateDirectory(Dir);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-        }));
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOpts));
     }
 }

@@ -35,9 +35,15 @@ public class MainViewModel : ObservableObject
         };
         _pollTimer.Tick += async (_, _) =>
         {
+            // 窗口隐藏（托盘）/ 最小化时暂停轮询：后台每轮约 0.5s 的 adb 调用没有意义
+            var win = Application.Current.MainWindow;
+            if (win is null || !win.IsVisible || win.WindowState == WindowState.Minimized) return;
+
             await RefreshDevicesAsync();
             await RefreshForegroundAsync();
-            await RefreshVisibleWindowsAsync();
+            // 可见窗口列表只有设备管理页用得到，其他页面不白跑
+            if (SelectedNav?.PageType == typeof(DeviceManagerView))
+                await RefreshVisibleWindowsAsync();
         };
         _pollTimer.Start();
 

@@ -196,31 +196,39 @@ public static class UpdateService
         }
     }
 
-    /// <summary>下载 Release 安装包到 Downloads\AdbForge，progress 每 80KB 回调一次（字节数）。</summary>
+    /// <summary>下载 Release 安装包到 Downloads\AdbForge，progress 每 80KB 回调一次（字节数）。取消时删除半截文件并抛出。</summary>
     public static async Task<string> DownloadReleaseAsync(
-        string url, string fileName, Action<long, long>? progress)
+        string url, string fileName, Action<long, long>? progress, CancellationToken ct = default)
     {
         var dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "AdbForge");
         Directory.CreateDirectory(dir);
         var dest = Path.Combine(dir, fileName);
 
-        using var resp = await DownloadHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
-        resp.EnsureSuccessStatusCode();
-        var total = resp.Content.Headers.ContentLength ?? -1;
-
-        await using var src = await resp.Content.ReadAsStreamAsync();
-        await using var fs = new FileStream(dest, FileMode.Create, FileAccess.Write);
-        var buffer = new byte[81920];
-        long read = 0;
-        int n;
-        while ((n = await src.ReadAsync(buffer)) > 0)
+        try
         {
-            await fs.WriteAsync(buffer, 0, n);
-            read += n;
-            if (total > 0) progress?.Invoke(read, total);
+            using var resp = await DownloadHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            resp.EnsureSuccessStatusCode();
+            var total = resp.Content.Headers.ContentLength ?? -1;
+
+            await using var src = await resp.Content.ReadAsStreamAsync(ct);
+            await using var fs = new FileStream(dest, FileMode.Create, FileAccess.Write);
+            var buffer = new byte[81920];
+            long read = 0;
+            int n;
+            while ((n = await src.ReadAsync(buffer, ct)) > 0)
+            {
+                await fs.WriteAsync(buffer, 0, n, ct);
+                read += n;
+                if (total > 0) progress?.Invoke(read, total);
+            }
+            return dest;
         }
-        return dest;
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(dest)) File.Delete(dest); } catch { /* 删除失败不影响取消 */ }
+            throw;
+        }
     }
 
     private static string? Truncate(string? text, int max = 400)

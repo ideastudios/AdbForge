@@ -122,12 +122,12 @@ Detailed logs have been saved to:
   <data name="Settings_ClearPcCache" xml:space="preserve"><value>Clear PC Cache</value></data>
   <data name="Settings_ClearDeviceFiles" xml:space="preserve"><value>Clean Device Files</value></data>
   <data name="Settings_CacheHelpText" xml:space="preserve"><value>PC cache = app name/component cache (appmeta.json) + temp APK files; settings (adb path, etc.) are not affected. Device-side files = background log (adbtoolkit_logcat.txt) and screen-recording leftovers (adbtoolkit_record.mp4).</value></data>
-  <data name="Settings_TestResultTitle" xml:space="preserve"><value>Test Result</value></data>
+  <data name="Settings_TestResultTitle" xml:space="preserve"><value>Output</value></data>
   <data name="Settings_AppearanceTitle" xml:space="preserve"><value>Appearance &amp; Updates</value></data>
-  <data name="Settings_ThemeLabel" xml:space="preserve"><value>Theme (restart the app to apply)</value></data>
+  <data name="Settings_ThemeLabel" xml:space="preserve"><value>Theme (applies immediately)</value></data>
   <data name="Settings_ThemeLight" xml:space="preserve"><value>Light</value></data>
   <data name="Settings_ThemeDark" xml:space="preserve"><value>Dark</value></data>
-  <data name="Settings_ThemeRestartFormat" xml:space="preserve"><value>Theme changed to {0}. Restart the app to apply.</value></data>
+  <data name="Settings_ThemeRestartFormat" xml:space="preserve"><value>Theme switched to "{0}"; applied immediately</value></data>
   <data name="Settings_LanguageLabel" xml:space="preserve"><value>Language (restart the app to apply)</value></data>
   <data name="Settings_LangZh" xml:space="preserve"><value>简体中文</value></data>
   <data name="Settings_LangEn" xml:space="preserve"><value>English</value></data>
@@ -181,7 +181,7 @@ Settings (adb path, etc.) are not affected. Continue?</value></data>
   <data name="DevMgr_PairCode" xml:space="preserve"><value>Pairing code (Android 11+, optional)</value></data>
   <data name="DevMgr_PairAndConnect" xml:space="preserve"><value>Pair &amp; Connect</value></data>
   <data name="DevMgr_Disconnect" xml:space="preserve"><value>Disconnect</value></data>
-  <data name="DevMgr_WirelessHint" xml:space="preserve"><value>Tip: on Android 11+ the pairing port differs from the connect port. Get the pairing address from the phone under "Developer options → Wireless debugging → Pair device with pairing code" and enter it above.</value></data>
+  <data name="DevMgr_WirelessHint" xml:space="preserve"><value>Android 11+: get the pair address and code from "Pair device with pairing code", press Pair; then fill the IP:port shown on the wireless debugging page and press Connect.</value></data>
   <data name="DevMgr_RebootTitle" xml:space="preserve"><value>Reboot &amp; Mode Switch</value></data>
   <data name="DevMgr_RebootSystem" xml:space="preserve"><value>Reboot System</value></data>
   <data name="DevMgr_RebootModeSystem" xml:space="preserve"><value>system</value></data>
@@ -199,13 +199,13 @@ Settings (adb path, etc.) are not affected. Continue?</value></data>
   <data name="Logcat_MinLevel" xml:space="preserve"><value>Min Level</value></data>
   <data name="Logcat_Keyword" xml:space="preserve"><value>Keyword</value></data>
   <data name="Logcat_AutoScroll" xml:space="preserve"><value>Auto-scroll</value></data>
-  <data name="Logcat_Clear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Logcat_Clear" xml:space="preserve"><value>Clear screen</value></data>
   <data name="Logcat_Save" xml:space="preserve"><value>Save...</value></data>
   <data name="Logcat_NotStarted" xml:space="preserve"><value>Not capturing</value></data>
   <data name="Logcat_ProcessExitedFormat" xml:space="preserve"><value>logcat process exited (code {0})</value></data>
   <data name="Logcat_CapturingFormat" xml:space="preserve"><value>Capturing (device {0} · buffer {1} · *:{2})</value></data>
   <data name="Logcat_CapturingOverflowFormat" xml:space="preserve"><value>Capturing · {0:N0} lines buffered ({1:N0} dropped due to display overload)</value></data>
-  <data name="Logcat_CapturingBufferFormat" xml:space="preserve"><value>Capturing · {0:N0} lines buffered</value></data>
+  <data name="Logcat_CapturingBufferFormat" xml:space="preserve"><value>Capturing · device {0} · {1:N0} lines buffered</value></data>
   <data name="Logcat_Cleared" xml:space="preserve"><value>Device-side log buffer cleared</value></data>
   <data name="Logcat_SaveFilter" xml:space="preserve"><value>Text file (*.txt)|*.txt|Log file (*.log)|*.log</value></data>
   <data name="Logcat_SavedFormat" xml:space="preserve"><value>Saved {0:N0} lines to {1}</value></data>
@@ -230,7 +230,8 @@ Settings (adb path, etc.) are not affected. Continue?</value></data>
   <data name="Apps_ColAction" xml:space="preserve"><value>Action</value></data>
   <data name="Apps_LoadingSystemList" xml:space="preserve"><value>Loading system app list...</value></data>
   <data name="Apps_LoadingThirdPartyList" xml:space="preserve"><value>Loading third-party app list...</value></data>
-  <data name="Apps_LoadedCountFormat" xml:space="preserve"><value>{0:N0} apps in total (app names appear after right-click "Get app name" or "App details")</value></data>
+  <data name="Apps_LoadedCountFormat" xml:space="preserve"><value>{0:N0} apps in total</value></data>
+  <data name="Apps_LoadedCountFallbackFormat" xml:space="preserve"><value>{0:N0} apps in total (app names appear after right-click "Get app name" or "App details")</value></data>
   <data name="Apps_ApkTooLargeFormat" xml:space="preserve"><value>The APK of {0} exceeds 150MB; parsing skipped</value></data>
   <data name="Apps_PullingApkFormat" xml:space="preserve"><value>Pulling and parsing APK of {0} ({1})...</value></data>
   <data name="Apps_SelectAppFirst" xml:space="preserve"><value>Select an app first</value></data>
@@ -300,13 +301,13 @@ Settings (adb path, etc.) are not affected. Continue?</value></data>
   <data name="Files_Push" xml:space="preserve"><value>Push</value></data>
   <data name="Files_PushHelp" xml:space="preserve"><value>Target: directory selected in the tree > parent of the selected file > root. Folders are copied into the target as a whole.</value></data>
   <data name="Files_PullTitle" xml:space="preserve"><value>Pull to Local</value></data>
-  <data name="Files_PullTargetHint" xml:space="preserve"><value>Pulls the item selected in the tree (or the root path if none); double-click a file to pull it directly</value></data>
+  <data name="Files_PullTargetHint" xml:space="preserve"><value>Pulls the file or directory selected in the tree (directories ask first); double-click a file to pull it</value></data>
   <data name="Files_LocalDirLabel" xml:space="preserve"><value>Local save directory</value></data>
   <data name="Files_Pull" xml:space="preserve"><value>Pull</value></data>
   <data name="Files_OpenFolder" xml:space="preserve"><value>Open Folder</value></data>
   <data name="Files_DirOpsTitle" xml:space="preserve"><value>Directory Operations</value></data>
   <data name="Files_CreateDir" xml:space="preserve"><value>Create</value></data>
-  <data name="Files_CreateDirHelp" xml:space="preserve"><value>Created under the selected directory (or the parent of the selected file).</value></data>
+  <data name="Files_CreateDirHelp" xml:space="preserve"><value>Created inside the selected directory (or the parent of the selected file).</value></data>
   <data name="Files_DeleteSelected" xml:space="preserve"><value>Delete Selected (recursive)</value></data>
   <data name="Files_SelectedFormat" xml:space="preserve"><value>Selected: {0}</value></data>
   <data name="Files_AutoLoadHint" xml:space="preserve"><value>Expanding a directory loads its children automatically</value></data>
@@ -331,7 +332,7 @@ Settings (adb path, etc.) are not affected. Continue?</value></data>
   <data name="Files_PushFailedFormat" xml:space="preserve"><value>Push failed: {0}</value></data>
   <data name="Files_PushDoneFormat" xml:space="preserve"><value>Push finished → {0}</value></data>
   <data name="Files_FolderPickerMarker" xml:space="preserve"><value>Open this folder</value></data>
-  <data name="Files_PickPushFolder" xml:space="preserve"><value>Choose the folder to push (enter the folder and click "Open")</value></data>
+  <data name="Files_PickPushFolder" xml:space="preserve"><value>Choose the folder to push</value></data>
   <data name="Files_NoFolderPicked" xml:space="preserve"><value>No folder chosen</value></data>
   <data name="Files_PickPushFileTitle" xml:space="preserve"><value>Choose the file to push</value></data>
   <data name="Files_SelectPullTarget" xml:space="preserve"><value>Select the item to pull in the tree first</value></data>
@@ -339,7 +340,7 @@ Settings (adb path, etc.) are not affected. Continue?</value></data>
   <data name="Files_PullingFormat" xml:space="preserve"><value>Pulling {0} ...</value></data>
   <data name="Files_PulledToFormat" xml:space="preserve"><value>Pulled to {0}</value></data>
   <data name="Files_PullFailedFormat" xml:space="preserve"><value>Pull failed: {0}</value></data>
-  <data name="Files_PickSaveFolder" xml:space="preserve"><value>Choose where to save (enter the target folder and click "Open")</value></data>
+  <data name="Files_PickSaveFolder" xml:space="preserve"><value>Choose where to save</value></data>
   <data name="Files_NoSaveFolderPicked" xml:space="preserve"><value>No save location chosen</value></data>
   <data name="Files_NewDirCaption" xml:space="preserve"><value>New Folder</value></data>
   <data name="Files_NewDirPromptFormat" xml:space="preserve"><value>A folder will be created under {0}:</value></data>
@@ -616,7 +617,7 @@ Janky frames: {1} ({2}%)</value></data>
   <data name="SysDbg_PresetFreeformLabel" xml:space="preserve"><value>Freeform Windows</value></data>
   <data name="SysDbg_PresetFreeformDesc" xml:space="preserve"><value>Enable freeform multi-window + force resizable activities</value></data>
   <data name="SysDbg_PresetNtpLabel" xml:space="preserve"><value>NTP Server</value></data>
-  <data name="SysDbg_PresetNtpDesc" xml:space="preserve"><value>Switch NTP to an alternative source (example)</value></data>
+  <data name="SysDbg_PresetNtpDesc" xml:space="preserve"><value>Switch the NTP server to cn.ntp.org.cn; applied on click</value></data>
   <data name="SysDbg_PresetLandscapeLabel" xml:space="preserve"><value>Landscape</value></data>
   <data name="SysDbg_PresetLandscapeDesc" xml:space="preserve"><value>Force landscape (user_rotation=1)</value></data>
   <data name="SysDbg_PresetPortraitLabel" xml:space="preserve"><value>Portrait</value></data>
@@ -789,5 +790,114 @@ Extract and overwrite the existing app to finish updating.</value></data>
   <data name="Adb_CannotStartFormat" xml:space="preserve"><value>Cannot start adb: {0} (set the adb.exe path on the "Settings" page)</value></data>
   <data name="Adb_ListDirFailedFormat" xml:space="preserve"><value>Failed to list directory: {0}</value></data>
   <data name="Adb_ScreenshotFailedFormat" xml:space="preserve"><value>Screenshot failed: {0}</value></data>
+  <data name="Common_Busy" xml:space="preserve"><value>Working…</value></data>
+  <data name="Common_DeviceChangedReloading" xml:space="preserve"><value>Device changed, reloading…</value></data>
+  <data name="Common_DeviceChanged" xml:space="preserve"><value>Device changed, please try again</value></data>
+  <data name="Apps_InstallConfirmFormat" xml:space="preserve"><value>Install {0} selected APK(s)?</value></data>
+  <data name="Apps_UninstallConfirmNamedFormat" xml:space="preserve"><value>Uninstall "{0}" ({1})?</value></data>
+  <data name="Apps_InstallOk" xml:space="preserve"><value>Install</value></data>
+  <data name="Apps_SearchTooltip" xml:space="preserve"><value>Search by app name or package</value></data>
+  <data name="Files_ColName" xml:space="preserve"><value>Name</value></data>
+  <data name="Files_ColPerms" xml:space="preserve"><value>Perms</value></data>
+  <data name="Files_ColDate" xml:space="preserve"><value>Modified</value></data>
+  <data name="Files_ColSize" xml:space="preserve"><value>Size</value></data>
+  <data name="Files_PullDirConfirmFormat" xml:space="preserve"><value>Pull the whole directory {0} to {1}?</value></data>
+  <data name="Files_DeleteConfirmDeviceFormat" xml:space="preserve"><value>Delete {0} {1} on device {2}?
+Directories are removed recursively; this cannot be undone.</value></data>
+  <data name="Files_TreeEmpty" xml:space="preserve"><value>This directory is empty or not readable. Right-click to refresh, or change the root path above.</value></data>
+  <data name="Files_InvalidLocalDir" xml:space="preserve"><value>Invalid local folder; please enter an existing directory</value></data>
+  <data name="Files_RefreshedFormat" xml:space="preserve"><value>Refreshed {0} ({1} items)</value></data>
+  <data name="Files_PickLocalDir" xml:space="preserve"><value>Choose the local save folder</value></data>
+  <data name="Files_Browse" xml:space="preserve"><value>Browse...</value></data>
+  <data name="Logcat_StoppedFormat" xml:space="preserve"><value>Capture stopped; {0:N0} lines buffered</value></data>
+  <data name="Logcat_ExitWithReasonFormat" xml:space="preserve"><value>logcat exited: {0}</value></data>
+  <data name="Logcat_ProcessExitedNoReason" xml:space="preserve"><value>logcat exited unexpectedly (no reason reported); try starting again</value></data>
+  <data name="Logcat_DeviceSwitched" xml:space="preserve"><value>Device changed; capture stopped</value></data>
+  <data name="Logcat_ParamChangedHint" xml:space="preserve"><value>Buffer / level changed; restart capture to apply</value></data>
+  <data name="Logcat_PausedFormat" xml:space="preserve"><value>Display paused · {0:N0} lines buffered (uncheck "Pause display" to resume)</value></data>
+  <data name="Logcat_ScreenCleared" xml:space="preserve"><value>Screen cleared (device buffer untouched)</value></data>
+  <data name="Logcat_DeviceBufferCleared" xml:space="preserve"><value>Device logcat buffers cleared</value></data>
+  <data name="Logcat_RestartConfirmFormat" xml:space="preserve"><value>Restarting clears the current log ({0:N0} lines).
+Save first if you need to keep it.</value></data>
+  <data name="Logcat_PauseDisplay" xml:space="preserve"><value>Pause display</value></data>
+  <data name="Logcat_ClearDeviceBuffer" xml:space="preserve"><value>Clear device buffer</value></data>
+  <data name="Logcat_SaveFilteredOnly" xml:space="preserve"><value>Save filtered only</value></data>
+  <data name="Logcat_CopyLine" xml:space="preserve"><value>Copy line</value></data>
+  <data name="Logcat_PausedDisplayTooltip" xml:space="preserve"><value>Stops appending lines to the list; buffering continues, uncheck to refresh</value></data>
+  <data name="Screen_RecordingOnOtherDeviceFormat" xml:space="preserve"><value>Recording continues on device {0} (selected device changed)</value></data>
+  <data name="Screen_RecordTimeUp" xml:space="preserve"><value>Recording finished (time limit); pulling the video…</value></data>
+  <data name="Screen_RecordFailedFormat" xml:space="preserve"><value>Recording exited (code {0}); no video was produced. Check the resolution setting or device storage</value></data>
+  <data name="Screen_RecordNoFile" xml:space="preserve"><value>No recording file found on the device</value></data>
+  <data name="Perf_BattSimulatedNote" xml:space="preserve"><value>⚡ Simulated (press "Reset" to restore the real battery)</value></data>
+  <data name="Perf_EnterValidNumber" xml:space="preserve"><value>Enter a battery level between 1 and 100</value></data>
+  <data name="Perf_ForceStoppingFormat" xml:space="preserve"><value>Force-stopping {0} so the first launch is a cold start…</value></data>
+  <data name="More_PickImeFirst" xml:space="preserve"><value>Pick an input method first</value></data>
+  <data name="More_NotifyDumped" xml:space="preserve"><value>Loaded current notifications (truncated)</value></data>
+  <data name="More_ProxyEnter" xml:space="preserve"><value>Enter a proxy address, e.g. 127.0.0.1:8888</value></data>
+  <data name="More_EnterUserName" xml:space="preserve"><value>Enter a user name</value></data>
+  <data name="More_PickUserFirst" xml:space="preserve"><value>Select the user to remove first</value></data>
+  <data name="More_PermEnterBoth" xml:space="preserve"><value>Enter both package and permission</value></data>
+  <data name="More_UserRemoveCaption" xml:space="preserve"><value>Remove user</value></data>
+  <data name="More_UserRemoveConfirmFormat" xml:space="preserve"><value>Remove user {0}?
+All data of this user will be deleted; this cannot be undone.</value></data>
+  <data name="More_SideloadTimeout" xml:space="preserve"><value>Timed out waiting for sideload mode (90s); cancelled</value></data>
+  <data name="More_DeviceLogStartFailed" xml:space="preserve"><value>Failed to start the on-device log (nohup may be unsupported)</value></data>
+  <data name="More_DeviceLogStopFailed" xml:space="preserve"><value>A logcat process is still running on the device</value></data>
+  <data name="SysDbg_EnterSettingKey" xml:space="preserve"><value>Enter the settings key</value></data>
+  <data name="SysDbg_SettingPutCaption" xml:space="preserve"><value>Write system setting</value></data>
+  <data name="SysDbg_SettingPutConfirmFormat" xml:space="preserve"><value>Write {0}?
+Current value: {1}
+New value: {2}</value></data>
+  <data name="SysDbg_SettingDeleteCaption" xml:space="preserve"><value>Delete system setting</value></data>
+  <data name="SysDbg_SettingDeleteConfirmFormat" xml:space="preserve"><value>Delete {0}?
+Current value: {1}</value></data>
+  <data name="SysDbg_SettingAlreadyNullFormat" xml:space="preserve"><value>{0} does not exist (null); nothing to delete</value></data>
+  <data name="SysDbg_SettingVerifyFailedFormat" xml:space="preserve"><value>Read-back mismatch: {0} is now {1}</value></data>
+  <data name="SysDbg_PresetUndoHintFormat" xml:space="preserve"><value>Recorded {0} original value(s); use "Undo last preset" to restore.</value></data>
+  <data name="SysDbg_PresetUnundoableFormat" xml:space="preserve"><value>({0} command(s) cannot be auto-undone)</value></data>
+  <data name="SysDbg_PresetDoneUndoableFormat" xml:space="preserve"><value>Preset "{0}" applied; undo available</value></data>
+  <data name="SysDbg_UndoNothing" xml:space="preserve"><value>No preset to undo</value></data>
+  <data name="SysDbg_UndoEntryFormat" xml:space="preserve"><value>Restored {0} → {1}</value></data>
+  <data name="SysDbg_UndoDoneFormat" xml:space="preserve"><value>Undo finished: {0}/{1} entries</value></data>
+  <data name="SysDbg_PstorePullZero" xml:space="preserve"><value>No pstore file was pulled (possibly already cleaned up)</value></data>
+  <data name="SysDbg_PropSwitchDirty" xml:space="preserve"><value>Switching files discards unsaved changes. Continue?</value></data>
+  <data name="SysDbg_PropFileConfirmPathFormat" xml:space="preserve"><value>This writes the editor content to {0} on the device.
+A bad file can brick the device; only do this on test / rooted devices.
+The current file is backed up to the PC first.</value></data>
+  <data name="SysDbg_PropBackingUp" xml:space="preserve"><value>Backing up the current device file to the PC…</value></data>
+  <data name="SysDbg_PropBackupSavedFormat" xml:space="preserve"><value>Original file backed up to PC: {0}</value></data>
+  <data name="SysDbg_PropBackupFailedFormat" xml:space="preserve"><value>Backup failed; write-back cancelled: {0}</value></data>
+  <data name="SysDbg_PropRemounting" xml:space="preserve"><value>Running adb root / remount…</value></data>
+  <data name="SysDbg_PropFileVerifyFailedFormat" xml:space="preserve"><value>Size mismatch after write ({0} bytes on device); re-read to verify</value></data>
+  <data name="SysDbg_PropNoBackup" xml:space="preserve"><value>No PC-side backup available (created after a successful write)</value></data>
+  <data name="SysDbg_PropRestoreCaption" xml:space="preserve"><value>Restore build.prop</value></data>
+  <data name="SysDbg_PropRestoreConfirmFormat" xml:space="preserve"><value>Push the PC backup over {0} on the device?
+Backup file: {1}</value></data>
+  <data name="SysDbg_PropRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="SysDbg_PropRestored" xml:space="preserve"><value>Restored from the PC backup</value></data>
+  <data name="SysDbg_UndoLastPreset" xml:space="preserve"><value>Undo last preset</value></data>
+  <data name="SysDbg_UndoLastPresetTooltip" xml:space="preserve"><value>Restores the settings keys changed by the last preset</value></data>
+  <data name="SysDbg_PropRestoreTooltip" xml:space="preserve"><value>Pushes the PC-side backup taken before the last write back to the device</value></data>
+  <data name="Settings_AdbNotFound" xml:space="preserve"><value>adb not found. Enter the adb.exe path, or place platform-tools next to the app</value></data>
+  <data name="Settings_AdbDetectedFormat" xml:space="preserve"><value>No path given; auto-detected and using: {0}</value></data>
+  <data name="Settings_AdbPathInvalid" xml:space="preserve"><value>The adb path does not exist; not saved</value></data>
+  <data name="Settings_AdbTesting" xml:space="preserve"><value>Testing adb (settings untouched)…</value></data>
+  <data name="Settings_ClearDeviceConfirmFormat" xml:space="preserve"><value>Delete the tool-generated files on the device?
+{0}</value></data>
+  <data name="Update_OpenPageHintFormat" xml:space="preserve"><value>Release page: {0} (use "Open release page")</value></data>
+  <data name="Update_DownloadCancelled" xml:space="preserve"><value>Download cancelled; the partial file was removed</value></data>
+  <data name="Update_NoReleasePageKnown" xml:space="preserve"><value>Run "Check for updates" first to learn the release page</value></data>
+  <data name="Common_OpenReleasePage" xml:space="preserve"><value>Open release page</value></data>
+  <data name="FirstRun_DevicePrepTitle" xml:space="preserve"><value>3. On the phone (most common setup blocker)</value></data>
+  <data name="FirstRun_DevicePrepText" xml:space="preserve"><value>· Enable Developer options → USB debugging on the phone
+· After plugging in, accept the "Allow USB debugging" prompt (check "Always allow")
+· If it won't connect, tap "Revoke USB debugging authorizations" and replug</value></data>
+  <data name="FirstRun_OpenSettings" xml:space="preserve"><value>Open settings…</value></data>
+  <data name="DevMgr_ConnectAddr" xml:space="preserve"><value>Connect address (IP:port shown on the wireless debugging page)</value></data>
+  <data name="DevMgr_PairTarget" xml:space="preserve"><value>Pair address (IP:port from the pairing dialog; differs from the connect port)</value></data>
+  <data name="DevMgr_Pair" xml:space="preserve"><value>Pair</value></data>
+  <data name="DevMgr_Connect" xml:space="preserve"><value>Connect</value></data>
+  <data name="DevMgr_PairNeedBoth" xml:space="preserve"><value>Pairing needs both the pair address and the pairing code</value></data>
+  <data name="DevMgr_PairOkNextConnect" xml:space="preserve"><value>Paired → now fill the connect address above and press "Connect"</value></data>
   <!-- NEW-ENTRIES -->
 </root>

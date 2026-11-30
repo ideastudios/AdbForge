@@ -1,0 +1,33 @@
+<UserControl x:Class="AdbToolkit.Views.BusyBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:AdbToolkit.Resources">
+
+    <!-- 页面忙碌指示：细进度条 + "处理中" + 取消按钮。DataContext 直接用页面 ViewModel（BusyViewModel）。 -->
+
+    <UserControl.Resources>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"/>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <ProgressBar Grid.ColumnSpan="2" Height="3" IsIndeterminate="True" Margin="0,0,0,5"
+                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+
+        <TextBlock Text="{x:Static res:Strings.Common_Busy}" FontSize="11.5"
+                   Foreground="{StaticResource Text.Secondary}"
+                   VerticalAlignment="Center"
+                   Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+
+        <!-- 本地 IsEnabled 豁免忙碌置灰：取消按钮必须在忙碌期间可用 -->
+        <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Cancel}"
+                Style="{StaticResource BtnTool}" Padding="8,1" FontSize="11"
+                IsEnabled="True"
+                Command="{Binding CancelCommand}"
+                Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}"/>
+    </Grid>
+</UserControl>

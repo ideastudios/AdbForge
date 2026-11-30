@@ -9,7 +9,7 @@ using AdbToolkit.Services;
 namespace AdbToolkit.ViewModels;
 
 /// <summary>性能诊断页：设备信息、电量、内存、启动时间、帧率、硬件状态（sysfs）、崩溃历史。</summary>
-public partial class PerfViewModel : ObservableObject
+public partial class PerfViewModel : BusyViewModel
 {
     [GeneratedRegex(@"Total frames rendered:\s*(\d+)")]
     private static partial Regex GfxTotalRegex();
@@ -64,12 +64,20 @@ public partial class PerfViewModel : ObservableObject
 
     private readonly DispatcherTimer _autoTimer;
 
+    /// <summary>设备信息是哪台设备加载的；切换设备后重新加载。</summary>
+    private string? _loadedSerial;
+
+    /// <summary>电量处于模拟状态（set level / unplug 后），在电量卡片里标注，避免误当真实电量。</summary>
+    private bool _batterySimulated;
+
     public PerfViewModel()
     {
         _autoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        _autoTimer.Tick += async (_, _) => await RefreshBatteryAndHardwareAsync();
+        _autoTimer.Tick += async (_, _) => await RunBusyAsync(async _ => await RefreshBatteryAndHardwareAsync());
 
-        LoadDeviceInfoCommand = new RelayCommand(async () => await RunBusyAsync(LoadDeviceInfoAsync));
+        Status = Strings.More_Ready;
+        LoadDeviceInfoCommand = new RelayCommand(async () =>
+            await RunBusyAsync(ct => LoadDeviceInfoAsync(ct), cancellable: true));
         RefreshBatteryCommand = new RelayCommand(async () => await RunBusyAsync(RefreshBatteryAsync));
         AutoRefreshCommand = new RelayCommand(() => AutoRefresh = !AutoRefresh);
         SetBatteryLevelCommand = new RelayCommand(async () => await RunBusyAsync(SetBatteryLevelAsync));
@@ -77,16 +85,29 @@ public partial class PerfViewModel : ObservableObject
         BatteryUnplugCommand = new RelayCommand(async () => await RunBusyAsync(async () =>
         {
             await RunShell("dumpsys battery unplug");
+            _batterySimulated = true;
             await RefreshBatteryAsync();
         }));
         MemInfoCommand = new RelayCommand(async () => await RunBusyAsync(LoadMemInfoAsync));
         LoadAppDetailCommand = new RelayCommand(async () => await RunBusyAsync(LoadAppDetailAsync));
         OpenDetailSettingsCommand = new RelayCommand(async () => await RunBusyAsync(OpenDetailSettingsAsync));
-        StartupTestCommand = new RelayCommand(async () => await RunBusyAsync(StartupTestAsync));
+        StartupTestCommand = new RelayCommand(async () =>
+            await RunBusyAsync(StartupTestAsync, cancellable: true));
         GfxInfoCommand = new RelayCommand(async () => await RunBusyAsync(LoadGfxInfoAsync));
         RefreshHardwareCommand = new RelayCommand(async () => await RunBusyAsync(RefreshBatteryAndHardwareAsync));
         RefreshDropBoxCommand = new RelayCommand(async () => await RunBusyAsync(LoadDropBoxAsync));
         ViewDropBoxCommand = new RelayCommand(async () => await RunBusyAsync(ViewSelectedDropBoxAsync));
+
+        // 换设备后旧数据不能留着（会当成新设备的读数），清掉并重新加载
+        DeviceStore.SelectionChanged += (oldSerial, newSerial) =>
+        {
+            if (oldSerial == newSerial) return;
+            _loadedSerial = null;
+            DeviceInfo = "";
+            if (oldSerial is null) return;
+            if (IsBusy) { Status = Strings.Common_DeviceChanged; return; }
+            _ = RunBusyAsync(async _ => await LoadOnNavigateAsync());
+        };
     }
 
     // ---------- 设备信息 ----------
@@ -156,11 +177,6 @@ public partial class PerfViewModel : ObservableObject
     private string _dropBoxText = "";
     public string DropBoxText { get => _dropBoxText; private set => SetProperty(ref _dropBoxText, value); }
 
-    private bool _busy;
-    public bool IsBusy { get => _busy; private set => SetProperty(ref _busy, value); }
-    private string _status = Strings.More_Ready;
-    public string Status { get => _status; private set => SetProperty(ref _status, value); }
-
     public RelayCommand LoadDeviceInfoCommand { get; }
     public RelayCommand RefreshBatteryCommand { get; }
     public RelayCommand AutoRefreshCommand { get; }
@@ -176,47 +192,43 @@ public partial class PerfViewModel : ObservableObject
     public RelayCommand RefreshDropBoxCommand { get; }
     public RelayCommand ViewDropBoxCommand { get; }
 
-    private async Task RunBusyAsync(Func<Task> work)
-    {
-        if (IsBusy) return;
-        IsBusy = true;
-        try { await work(); }
-        catch (Exception ex) { Status = string.Format(Strings.Common_ErrorFormat, ex.Message); }
-        finally { IsBusy = false; }
-    }
-
-    private async Task<AdbResult> RunShell(string cmd)
+    private async Task<AdbResult> RunShell(string cmd, CancellationToken ct = default)
     {
         var serial = DeviceStore.SelectedSerial ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
-        return await AppSession.Adb.RunShellAsync(cmd, serial);
+        return await AppSession.Adb.RunShellAsync(cmd, serial, ct);
     }
 
     // ---------- 实现 ----------
 
-    public async Task LoadOnNavigateAsync()
+    /// <summary>回到页面时加载设备信息与硬件状态；换过设备也会重新加载。</summary>
+    public Task LoadOnNavigateAsync() => RunBusyAsync(async ct =>
     {
-        if (DeviceInfo.Length > 0) return;
-        await RunBusyAsync(async () =>
-        {
-            await LoadDeviceInfoAsync();
-            await RefreshBatteryAndHardwareAsync();
-        });
-    }
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        if (DeviceInfo.Length > 0 && _loadedSerial == serial) return;
 
-    private async Task LoadDeviceInfoAsync()
+        Status = Strings.Common_Busy;
+        _loadedSerial = serial;
+        await LoadDeviceInfoAsync(ct);
+        await RefreshBatteryAndHardwareAsync(ct);
+        SetStatus(Strings.Perf_DeviceInfoLoaded, StatusKind.Success);
+    });
+
+    private async Task LoadDeviceInfoAsync(CancellationToken ct)
     {
-        var props = await AppSession.Adb.ListPropsAsync(DeviceStore.SelectedSerial!);
+        var serial = DeviceStore.SelectedSerial ?? throw new InvalidOperationException(Strings.Common_SelectDeviceFirst);
+        var props = await AppSession.Adb.ListPropsAsync(serial, ct);
         var dict = props.ToDictionary(p => p.Key, p => p.Value);
         string Get(string key) => dict.TryGetValue(key, out var v) && v.Length > 0 ? v : "—";
 
-        var size = await RunShell("wm size");
-        var density = await RunShell("wm density");
-        var kernelRaw = await RunShell("cat /proc/version");
-        var memRaw = await RunShell("cat /proc/meminfo");
-        var dfRaw = await RunShell("df -h /data /storage/emulated 2>/dev/null");
-        var wlan0 = await RunShell("ip -f inet addr show wlan0 2>/dev/null");
-        var eth0 = await RunShell("ip -f inet addr show eth0 2>/dev/null");
-        var battRaw = await RunShell("dumpsys battery");
+        var size = await RunShell("wm size", ct);
+        var density = await RunShell("wm density", ct);
+        var kernelRaw = await RunShell("cat /proc/version", ct);
+        var memRaw = await RunShell("cat /proc/meminfo", ct);
+        var dfRaw = await RunShell("df -h /data /storage/emulated 2>/dev/null", ct);
+        var wlan0 = await RunShell("ip -f inet addr show wlan0 2>/dev/null", ct);
+        var eth0 = await RunShell("ip -f inet addr show eth0 2>/dev/null", ct);
+        var battRaw = await RunShell("dumpsys battery", ct);
 
         // 内存总量
         var memText = "—";
@@ -265,7 +277,6 @@ public partial class PerfViewModel : ObservableObject
         sb.AppendLine(string.Format(Strings.Perf_DevHeapFormat, Get("dalvik.vm.heapgrowthlimit"), Get("dalvik.vm.heapsize")));
         foreach (var l in dfLines) sb.AppendLine(string.Format(Strings.Perf_DevStorageFormat, l));
         DeviceInfo = sb.ToString();
-        Status = Strings.Perf_DeviceInfoLoaded;
     }
 
     // ---------- 应用详情 ----------
@@ -294,18 +305,7 @@ public partial class PerfViewModel : ObservableObject
         string G(Regex regex) => regex.Match(outText) is { Success: true } m ? m.Groups[1].Value : "—";
 
         // requested permissions 块
-        var perms = new List<string>();
-        var lines = outText.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (lines[i].Trim() != "requested permissions:") continue;
-            for (var j = i + 1; j < lines.Length && lines[j].Trim().Length > 0; j++)
-            {
-                var p = lines[j].Trim();
-                if (p.Contains('.')) perms.Add(p);
-            }
-            break;
-        }
+        var perms = AdbService.ExtractDumpsysPermissions(outText);
 
         var flags = PkgFlagsRegex().Match(outText) is { Success: true } fm ? fm.Groups[1].Value : "";
         var flagsText = flags.Length == 0 ? "—" :
@@ -371,9 +371,9 @@ public partial class PerfViewModel : ObservableObject
         return text;
     }
 
-    private async Task RefreshBatteryAsync()
+    private async Task RefreshBatteryAsync(CancellationToken ct = default)
     {
-        var r = await RunShell("dumpsys battery");
+        var r = await RunShell("dumpsys battery", ct);
         var dict = new Dictionary<string, string>();
         foreach (var raw in r.StdOut.Split('\n'))
         {
@@ -415,22 +415,29 @@ public partial class PerfViewModel : ObservableObject
         BatteryText =
             string.Format(Strings.Perf_BattLine1Format, Get("level"), status, plugged) + "\n" +
             string.Format(Strings.Perf_BattLine2Format, health, dict.GetValueOrDefault("temperature", "—"), Get("voltage")) + "\n" +
-            string.Format(Strings.Perf_BattLine3Format, Get("technology"), Get("charge counter"));
+            string.Format(Strings.Perf_BattLine3Format, Get("technology"), Get("charge counter"))
+            + (_batterySimulated ? "\n" + Strings.Perf_BattSimulatedNote : "");
     }
 
     private async Task SetBatteryLevelAsync()
     {
-        if (!int.TryParse(VirtualLevel, out var level)) return;
+        if (!int.TryParse(VirtualLevel, out var level))
+        {
+            SetError(Strings.Perf_EnterValidNumber);
+            return;
+        }
         await RunShell($"dumpsys battery set level {Math.Clamp(level, 1, 100)}");
+        _batterySimulated = true;
         await RefreshBatteryAsync();
-        Status = string.Format(Strings.Perf_BattSimulatedFormat, level);
+        SetStatus(string.Format(Strings.Perf_BattSimulatedFormat, level), StatusKind.Success);
     }
 
     private async Task BatteryResetAsync()
     {
         await RunShell("dumpsys battery reset");
+        _batterySimulated = false;
         await RefreshBatteryAsync();
-        Status = Strings.Perf_BattReset;
+        SetStatus(Strings.Perf_BattReset, StatusKind.Success);
     }
 
     private async Task LoadMemInfoAsync()
@@ -444,17 +451,26 @@ public partial class PerfViewModel : ObservableObject
             : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
     }
 
-    private async Task StartupTestAsync()
+    private async Task StartupTestAsync(CancellationToken ct)
     {
         var comp = StartupComponent.Trim();
         if (comp.Length == 0) { Status = Strings.Perf_EnterComponent; return; }
         if (!int.TryParse(StartupCount, out var n)) n = 5;
 
+        // 先强停一次，让第一次启动是冷启动（后续几次为温启动）
+        var pkg = comp.Split('/')[0];
+        if (pkg.Length > 0)
+        {
+            Status = string.Format(Strings.Perf_ForceStoppingFormat, pkg);
+            await RunShell($"am force-stop {AdbService.ShellArg(pkg)}", ct);
+            await Task.Delay(500, ct);
+        }
+
         var times = new List<int>();
         var lines = new StringBuilder();
         for (var i = 0; i < n; i++)
         {
-            var r = await RunShell($"am start -W -n {comp}");
+            var r = await RunShell($"am start -W -n {comp}", ct);
             var m = TotalTimeRegex().Match(r.StdOut);
             if (m.Success)
             {
@@ -467,7 +483,7 @@ public partial class PerfViewModel : ObservableObject
                 lines.AppendLine(string.Format(Strings.Perf_TryFailedFormat, i + 1,
                     r.Combined.Split('\n').FirstOrDefault()?.Trim()));
             }
-            await Task.Delay(800);
+            await Task.Delay(800, ct);
         }
         if (times.Count > 0)
             lines.AppendLine(string.Format(Strings.Perf_TrySummaryFormat, times.Average(), times.Min(), times.Max()));
@@ -488,23 +504,50 @@ public partial class PerfViewModel : ObservableObject
         Status = Strings.Perf_GfxLoaded;
     }
 
-    private async Task RefreshBatteryAndHardwareAsync()
+    private async Task RefreshBatteryAndHardwareAsync(CancellationToken ct = default)
     {
-        await RefreshBatteryAsync();
-        await LoadHardwareAsync();
+        if (DeviceStore.SelectedSerial is null) return;
+        await RefreshBatteryAsync(ct);
+        await LoadHardwareAsync(ct);
     }
 
-    private async Task LoadHardwareAsync()
-    {
-        // CPU 频率（glob 一次拉全，避免逐核查询）
-        var cur = await RunShell("cat /sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq 2>/dev/null");
-        var max = await RunShell("cat /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq 2>/dev/null");
-        var names = await RunShell("ls /sys/devices/system/cpu/cpufreq/ 2>/dev/null");
-        var curList = cur.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
-        var maxList = max.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
-        var policies = names.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Where(x => x.StartsWith("policy")).ToList();
+    /// <summary>硬件状态分段标记：七段读数合成一次 adb 调用（原来一条命令起一个 adb 进程）。</summary>
+    private const string HwMarker = "@@ADBFORGE-HW@@";
 
+    private async Task LoadHardwareAsync(CancellationToken ct)
+    {
+        var script = string.Join(
+            $"; echo '{HwMarker}'; ",
+            new[]
+            {
+                "cat /sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq 2>/dev/null",
+                "cat /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq 2>/dev/null",
+                "ls /sys/devices/system/cpu/cpufreq/ 2>/dev/null",
+                "ls /sys/class/devfreq/ 2>/dev/null",
+                "cat /sys/class/devfreq/*/cur_freq 2>/dev/null",
+                "cat /sys/class/thermal/thermal_zone*/type 2>/dev/null",
+                "cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null",
+            });
+        var r = await RunShell(script, ct);
+
+        // 按标记切段；第一段前没有标记
+        var sections = new List<List<string>> { new() };
+        foreach (var raw in r.StdOut.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Trim() == HwMarker)
+            {
+                sections.Add(new List<string>());
+                continue;
+            }
+            if (line.Length > 0) sections[^1].Add(line);
+        }
+        string[] S(int i) => i < sections.Count ? sections[i].ToArray() : new string[0];
+
+        // CPU 频率
+        var curList = S(0).ToList();
+        var maxList = S(1).ToList();
+        var policies = S(2).Where(x => x.StartsWith("policy")).ToList();
         CpuFreqs.Clear();
         for (var i = 0; i < curList.Count; i++)
         {
@@ -514,10 +557,8 @@ public partial class PerfViewModel : ObservableObject
         }
 
         // GPU（devfreq 节点，路径因平台而异）
-        var gpuNames = await RunShell("ls /sys/class/devfreq/ 2>/dev/null");
-        var gpuCur = await RunShell("cat /sys/class/devfreq/*/cur_freq 2>/dev/null");
-        var gpuNameList = gpuNames.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
-        var gpuCurList = gpuCur.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var gpuNameList = S(3).ToList();
+        var gpuCurList = S(4).ToList();
         GpuFreqs.Clear();
         for (var i = 0; i < gpuNameList.Count; i++)
         {
@@ -526,14 +567,12 @@ public partial class PerfViewModel : ObservableObject
         }
 
         // 温度（type 与 temp 按 glob 顺序一一对应）
-        var types = await RunShell("cat /sys/class/thermal/thermal_zone*/type 2>/dev/null");
-        var temps = await RunShell("cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null");
-        var typeList = types.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
-        var tempList = temps.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
+        var typeList = S(5);
+        var tempList = S(6);
         ThermalZones.Clear();
-        for (var i = 0; i < typeList.Count; i++)
+        for (var i = 0; i < typeList.Length; i++)
         {
-            var v = i < tempList.Count && double.TryParse(tempList[i], out var mv) ? $"{mv / 1000.0:F1} °C" : tempList.ElementAtOrDefault(i) ?? "";
+            var v = i < tempList.Length && double.TryParse(tempList[i], out var mv) ? $"{mv / 1000.0:F1} °C" : tempList.ElementAtOrDefault(i) ?? "";
             ThermalZones.Add($"{typeList[i]}：{v}");
         }
     }
