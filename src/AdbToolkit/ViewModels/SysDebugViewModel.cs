@@ -509,10 +509,8 @@ public partial class SysDebugViewModel : BusyViewModel
     private string _terminalOutput = "";
     public string TerminalOutput { get => _terminalOutput; private set => SetProperty(ref _terminalOutput, value); }
 
-    private bool _busy;
-    public bool IsBusy { get => _busy; private set => SetProperty(ref _busy, value); }
-    private string _status = Strings.More_Ready;
-    public string Status { get => _status; private set => SetProperty(ref _status, value); }
+    // IsBusy / Status / CanCancel / CancelCommand 全部继承自 BusyViewModel；
+    // 此处若再声明同名属性会遮蔽基类，忙碌置灰与 SetStatus 的着色都会失效。
 
     public RelayCommand SearchSettingsCommand { get; }
     public RelayCommand GetSettingCommand { get; }
@@ -532,14 +530,8 @@ public partial class SysDebugViewModel : BusyViewModel
     public RelayCommand UndoPresetCommand { get; }
     public RelayCommand RunTerminalCommand { get; }
 
-    private async Task RunBusyAsync(Func<Task> work)
-    {
-        if (IsBusy) return;
-        IsBusy = true;
-        try { await work(); }
-        catch (Exception ex) { Status = string.Format(Strings.Common_ErrorFormat, ex.Message); }
-        finally { IsBusy = false; }
-    }
+    // 注意：不要再声明本地 RunBusyAsync——它会遮蔽基类带取消支持的版本，
+    // 使本页所有操作静默退化为不可取消、不处理"已取消"的实现。
 
     private async Task<AdbResult> RunShell(string cmd, CancellationToken ct = default)
     {
