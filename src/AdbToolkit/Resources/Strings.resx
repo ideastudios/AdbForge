@@ -899,5 +899,10 @@
   <data name="DevMgr_Connect" xml:space="preserve"><value>连接</value></data>
   <data name="DevMgr_PairNeedBoth" xml:space="preserve"><value>配对需要同时填写配对地址和配对码</value></data>
   <data name="DevMgr_PairOkNextConnect" xml:space="preserve"><value>配对成功 → 请在上方填「连接地址」后点「连接」</value></data>
+  <data name="Apps_ExportList" xml:space="preserve"><value>导出列表</value></data>
+  <data name="Apps_ExportFilter" xml:space="preserve"><value>CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*</value></data>
+  <data name="Apps_ExportHeader" xml:space="preserve"><value>应用名称,包名</value></data>
+  <data name="Apps_ExportedFormat" xml:space="preserve"><value>已导出 {0} 个应用到 {1}</value></data>
+  <data name="Apps_ExportNoMatch" xml:space="preserve"><value>没有匹配的应用，无需导出</value></data>
   <!-- NEW-ENTRIES -->
 </root>

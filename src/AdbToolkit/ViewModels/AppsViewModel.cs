@@ -56,6 +56,7 @@ public partial class AppsViewModel : BusyViewModel
 
         LoadCommand = new RelayCommand(async () => await RunBusyAsync(ct => LoadAsync(ct), cancellable: true));
         InstallCommand = new RelayCommand(async () => await RunBusyAsync(ct => InstallAsync(ct), cancellable: true));
+        ExportCommand = new RelayCommand(ExportList, () => Apps.Count > 0);
         UninstallCommand = new RelayCommand(async p =>
         {
             if (p is AppInfo app) await RunBusyAsync(() => UninstallAsync(app));
@@ -79,6 +80,7 @@ public partial class AppsViewModel : BusyViewModel
 
     public RelayCommand LoadCommand { get; }
     public RelayCommand InstallCommand { get; }
+    public RelayCommand ExportCommand { get; }
     public RelayCommand UninstallCommand { get; }
 
     /// <summary>当前选中（含右键选中）的应用。</summary>
@@ -117,6 +119,45 @@ public partial class AppsViewModel : BusyViewModel
                app.Package.IndexOf(SearchText, StringComparison.OrdinalIgnoreCase) >= 0 ||
                app.Label.IndexOf(SearchText, StringComparison.OrdinalIgnoreCase) >= 0;
     }
+
+    // ---------- 导出列表 ----------
+
+    /// <summary>把当前列表所见（含搜索过滤与排序）导出为 CSV：应用名、包名两列；勾选了系统应用时系统应用一并导出。</summary>
+    private void ExportList()
+    {
+        // ICollectionView 枚举即过滤 + 排序后的屏显内容；搜索无结果时不导出，避免写出只有表头的空文件
+        var apps = AppsView.OfType<AppInfo>().ToArray();
+        if (apps.Length == 0) { Status = Strings.Apps_ExportNoMatch; return; }
+
+        try
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                FileName = $"apps_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
+                Filter = Strings.Apps_ExportFilter,
+                DefaultExt = "csv",
+            };
+            // 取消时不改动状态栏，保留"已加载 N 个"的提示
+            if (dialog.ShowDialog() != true) return;
+
+            var sb = new StringBuilder();
+            sb.AppendLine(Strings.Apps_ExportHeader);
+            foreach (var app in apps)
+                sb.AppendLine($"{CsvEscape(string.IsNullOrWhiteSpace(app.Label) ? app.Package : app.Label)},{CsvEscape(app.Package)}");
+
+            File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8);
+            SetStatus(string.Format(Strings.Apps_ExportedFormat, apps.Length, dialog.FileName), StatusKind.Success);
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_ErrorFormat, ex.Message);
+        }
+    }
+
+    /// <summary>CSV 转义：含逗号 / 引号 / 换行的字段用引号包裹，内部引号翻倍。</summary>
+    private static string CsvEscape(string s) =>
+        s.Contains(',') || s.Contains('"') || s.Contains('\n') || s.Contains('\r')
+            ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
 
     /// <summary>首次进入页面时自动加载一次（有设备的话）。</summary>
     public Task LoadOnNavigateAsync() =>

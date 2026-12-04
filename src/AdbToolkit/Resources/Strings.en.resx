@@ -899,5 +899,10 @@ Backup file: {1}</value></data>
   <data name="DevMgr_Connect" xml:space="preserve"><value>Connect</value></data>
   <data name="DevMgr_PairNeedBoth" xml:space="preserve"><value>Pairing needs both the pair address and the pairing code</value></data>
   <data name="DevMgr_PairOkNextConnect" xml:space="preserve"><value>Paired → now fill the connect address above and press "Connect"</value></data>
+  <data name="Apps_ExportList" xml:space="preserve"><value>Export list</value></data>
+  <data name="Apps_ExportFilter" xml:space="preserve"><value>CSV file (*.csv)|*.csv|All files (*.*)|*.*</value></data>
+  <data name="Apps_ExportHeader" xml:space="preserve"><value>App name,Package name</value></data>
+  <data name="Apps_ExportedFormat" xml:space="preserve"><value>Exported {0} apps to {1}</value></data>
+  <data name="Apps_ExportNoMatch" xml:space="preserve"><value>No matching apps to export</value></data>
   <!-- NEW-ENTRIES -->
 </root>

@@ -24,6 +24,8 @@
                         Command="{Binding LoadCommand}"/>
                 <Button Content="{x:Static res:Strings.Apps_InstallApk}" Margin="8,0,0,0"
                         Command="{Binding InstallCommand}"/>
+                <Button Content="{x:Static res:Strings.Apps_ExportList}" Margin="8,0,0,0"
+                        Command="{Binding ExportCommand}"/>
 
                 <CheckBox Content="{x:Static res:Strings.Apps_ShowSystem}" IsChecked="{Binding ShowSystem}"
                           IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"

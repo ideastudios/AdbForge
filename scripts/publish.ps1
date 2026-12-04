@@ -1,7 +1,7 @@
 # AdbToolkit 发布脚本
 # 用法：powershell -ExecutionPolicy Bypass -File scripts/publish.ps1 [-Version 0.5.0]
 param(
-    [string]$Version = "0.5.1",
+    [string]$Version = "0.5.2",
     [switch]$SkipZip
 )
 

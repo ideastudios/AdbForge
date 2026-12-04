@@ -1530,6 +1530,51 @@ namespace AdbToolkit.Resources
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string Apps_ExportList
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_ExportList", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_ExportFilter
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_ExportFilter", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_ExportHeader
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_ExportHeader", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_ExportedFormat
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_ExportedFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string Apps_ExportNoMatch
+        {
+            get
+            {
+                return ResourceManager.GetString("Apps_ExportNoMatch", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string Apps_FetchingDetailFormat
         {
             get
