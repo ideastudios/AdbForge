@@ -6356,6 +6356,14 @@ namespace AdbToolkit.Resources
             }
         }
         /// <summary>Looks up a localized string.</summary>
+        public static string Files_NonAsciiUnsupported
+        {
+            get
+            {
+                return ResourceManager.GetString("Files_NonAsciiUnsupported", resourceCulture);
+            }
+        }
+        /// <summary>Looks up a localized string.</summary>
         public static string Files_RefreshedFormat
         {
             get

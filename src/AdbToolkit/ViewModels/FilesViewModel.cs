@@ -457,8 +457,12 @@ public class FilesViewModel : BusyViewModel
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
 
         var target = TargetDirForPush();
-        Status = string.Format(Strings.Files_PushingFormat, Path.GetFileName(local), target);
-        var r = await AppSession.Adb.PushAsync(serial, local, target, ct);
+        var isFolder = Directory.Exists(local);
+        var name = Path.GetFileName(local.TrimEnd('\\', '/'));
+        Status = string.Format(Strings.Files_PushingFormat, name, target);
+        var r = isFolder
+            ? await AppSession.Adb.PushFolderToDirAsync(serial, local, target, ct)
+            : await AppSession.Adb.PushFileToDirAsync(serial, local, target, ct);
         if (!r.Success) { SetErrorFormat(Strings.Files_PushFailedFormat, r.Combined.Trim()); return; }
 
         SetStatus(string.Format(Strings.Files_PushDoneFormat, target), StatusKind.Success);
@@ -498,7 +502,8 @@ public class FilesViewModel : BusyViewModel
                 string.Format(Strings.Files_PullDirConfirmFormat, node.FullPath, localDir));
             if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
         }
-        await PullCoreAsync(serial, node.FullPath, localDir, isDirectory: true, ct);
+        await PullCoreAsync(serial, node.FullPath, Path.Combine(localDir, node.Name),
+            isDirectory: node.IsExpandable, ct);
     }
 
     /// <summary>右键「拉取到本机...」：文件 → 另存为对话框；目录 → 选择保存位置。</summary>
@@ -513,7 +518,7 @@ public class FilesViewModel : BusyViewModel
         {
             var folder = Dialogs.PickFolder(Strings.Files_PickSaveFolder);
             if (folder is null) { Status = Strings.Common_Cancelled; return; }
-            local = folder;
+            local = Path.Combine(folder, node.Name);
         }
         else
         {
@@ -524,12 +529,13 @@ public class FilesViewModel : BusyViewModel
         await PullCoreAsync(serial, node.FullPath, local, isDirectory: node.IsExpandable, ct);
     }, cancellable: true);
 
-    /// <summary>local 是目录时整个拷入该目录（不存在则创建）；是文件路径时作为另存为的目标。</summary>
+    /// <summary>local 是最终本地目标路径：目录路径（不存在则创建，已存在则合并）或文件的完整路径。</summary>
     private async Task PullCoreAsync(string serial, string devicePath, string local, bool isDirectory, CancellationToken ct)
     {
-        if (isDirectory) Directory.CreateDirectory(local);
         Status = string.Format(Strings.Files_PullingFormat, devicePath);
-        var r = await AppSession.Adb.PullAsync(serial, devicePath, local, ct);
+        var r = isDirectory
+            ? await AppSession.Adb.PullDirectoryToAsync(serial, devicePath, local, ct)
+            : await AppSession.Adb.PullFileToAsync(serial, devicePath, local, ct);
         if (r.Success) SetStatus(string.Format(Strings.Files_PulledToFormat, local), StatusKind.Success);
         else SetErrorFormat(Strings.Files_PullFailedFormat, r.Combined.Trim());
     }

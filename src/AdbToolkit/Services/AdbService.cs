@@ -274,10 +274,173 @@ public partial class AdbService
     // ==================== 文件传输 ====================
 
     public Task<AdbResult> PushAsync(string serial, string localPath, string devicePath, CancellationToken ct = default)
-        => RunAsync($"push {Quote(localPath)} {Quote(devicePath)}", serial, ct);
+        => RunAsync($"push {QuoteLocal(localPath)} {Quote(devicePath)}", serial, ct);
 
+    /// <summary>pull 统一带 -a 保留修改时间（创建时间在调用方另行还原）。</summary>
     public Task<AdbResult> PullAsync(string serial, string devicePath, string localPath, CancellationToken ct = default)
-        => RunAsync($"pull {Quote(devicePath)} {Quote(localPath)}", serial, ct);
+        => RunAsync($"pull -a {Quote(devicePath)} {QuoteLocal(localPath)}", serial, ct);
+
+    /// <summary>远端路径统一用 '/'；父目录去掉尾部斜杠后拼名字。</summary>
+    private static string JoinRemote(string dir, string name)
+    {
+        var d = dir.Replace('\\', '/').TrimEnd('/');
+        return $"{d}/{name}";
+    }
+
+    private static string NormalizeRemote(string path)
+    {
+        var p = path.Replace('\\', '/');
+        if (p.Length > 1) p = p.TrimEnd('/');
+        return p.Length == 0 ? "/" : p;
+    }
+
+    private static string RemoteBaseName(string path)
+    {
+        var p = NormalizeRemote(path);
+        return p == "/" ? "/" : p[(p.LastIndexOf('/') + 1)..];
+    }
+
+    private static bool ContainsNonAscii(string s) => s.Any(c => c > 0x7F);
+
+    private static AdbResult NonAsciiUnsupported() => new(1, "", Strings.Files_NonAsciiUnsupported);
+
+    /// <summary>
+    /// 推送单个文件到远端目录：显式拼成 目录/文件名。Windows adb 不兼容中文/非 ASCII 路径，直接提示改名。
+    /// </summary>
+    public Task<AdbResult> PushFileToDirAsync(string serial, string localFile, string remoteDir, CancellationToken ct = default)
+    {
+        if (ContainsNonAscii(localFile) || ContainsNonAscii(remoteDir))
+            return Task.FromResult(NonAsciiUnsupported());
+
+        var name = Path.GetFileName(localFile.TrimEnd('\\', '/'));
+        var target = JoinRemote(remoteDir, name);
+        return RunAsync($"push {QuoteLocal(localFile)} {Quote(target)}", serial, ct);
+    }
+
+    /// <summary>
+    /// 推送文件夹到目标目录下（语义为 目标目录/本地文件夹名）。仅支持纯 ASCII 路径；含中文/非 ASCII 路径直接提示改名。
+    /// </summary>
+    public async Task<AdbResult> PushFolderToDirAsync(string serial, string localFolder, string remoteDir, CancellationToken ct = default)
+    {
+        if (ContainsNonAscii(localFolder) || ContainsNonAscii(remoteDir))
+            return NonAsciiUnsupported();
+
+        var name = Path.GetFileName(localFolder.TrimEnd('\\', '/'));
+        var target = JoinRemote(remoteDir, name);
+        var mk = await RunShellAsync($"mkdir -p {ShellArg(target)}", serial, ct);
+        if (ShellFailed(mk)) return mk;
+
+        // adb 在 Windows 上接受正斜杠本地路径；"./" 让远端文件名来自目录枚举而不是 basename(name)
+        var source = localFolder.TrimEnd('\\', '/').Replace('\\', '/') + "/.";
+        return await RunAsync($"push {QuoteLocal(source)} {Quote(target + "/")}", serial, ct);
+    }
+
+    /// <summary>
+    /// 拉取单个文件到完整本地路径：-a 保留修改时间；新文件创建时间取源文件时间（adb 不传创建时间，用 mtime），
+    /// 覆盖已有本地文件时保留其原本地创建时间。仅支持纯 ASCII 路径。
+    /// </summary>
+    public async Task<AdbResult> PullFileToAsync(string serial, string remoteFile, string localFile, CancellationToken ct = default)
+    {
+        if (ContainsNonAscii(remoteFile) || ContainsNonAscii(localFile))
+            return NonAsciiUnsupported();
+
+        var local = Path.GetFullPath(localFile);
+        var parent = Path.GetDirectoryName(local);
+        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+        var existed = File.Exists(local);
+        DateTime? oldCreation = existed ? File.GetCreationTimeUtc(local) : null;
+
+        var r = await RunAsync($"pull -a {Quote(remoteFile)} {QuoteLocal(local)}", serial, ct);
+        if (r.Success) ApplyPulledFileTimes(local, oldCreation, File.GetLastWriteTimeUtc(local));
+        return r;
+    }
+
+    private static void ApplyPulledFileTimes(string localFile, DateTime? oldCreation, DateTime sourceWriteTime)
+    {
+        if (!File.Exists(localFile)) return;
+        try
+        {
+            File.SetLastWriteTimeUtc(localFile, sourceWriteTime);
+            File.SetCreationTimeUtc(localFile, oldCreation ?? sourceWriteTime);
+        }
+        catch (IOException) { /* 时间戳元数据设置失败不影响已拉取的文件内容 */ }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private async Task<List<string>> FindRemoteDirectoriesAsync(string serial, string remoteRoot, CancellationToken ct)
+    {
+        var r = await RunShellAsync($"find {ShellArg(remoteRoot)} -mindepth 1 -type d -print0", serial, ct);
+        if (!r.Success)
+            throw new InvalidOperationException(string.Format(Strings.Adb_ListDirFailedFormat, r.Combined.Trim()));
+
+        var prefix = remoteRoot == "/" ? "/" : remoteRoot + "/";
+        var result = new List<string>();
+        foreach (var full in r.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var rel = remoteRoot == "/"
+                ? full.TrimStart('/')
+                : (full.StartsWith(prefix, StringComparison.Ordinal) ? full[prefix.Length..] : full);
+            if (rel.Length > 0) result.Add(rel);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 拉取整个目录到指定的本地目标目录（目标已存在时合并，与 adb pull 语义一致）。
+    /// 仅支持纯 ASCII 路径：Windows adb 的递归 pull 在远端目录名或本地路径含非 ASCII 时会截断/报错或静默摊平，
+    /// 因此预先检查并直接提示用户改名。
+    /// </summary>
+    public async Task<AdbResult> PullDirectoryToAsync(
+        string serial, string remoteDir, string localDir, CancellationToken ct = default)
+    {
+        var remote = NormalizeRemote(remoteDir);
+        var local = Path.GetFullPath(localDir);
+        if (ContainsNonAscii(remote) || ContainsNonAscii(local))
+            return NonAsciiUnsupported();
+        if (File.Exists(local)) Directory.CreateDirectory(local); // 触发标准“已存在同名文件”异常
+
+        var dirs = await FindRemoteDirectoriesAsync(serial, remote, ct);
+        if (dirs.Any(ContainsNonAscii))
+            return NonAsciiUnsupported();
+
+        var targetExisted = Directory.Exists(local);
+        if (targetExisted)
+        {
+            var oldCreation = SnapshotCreationTimes(local);
+            // 目标已存在时交给父目录，由 adb 追加远端目录名，实现合并而不是嵌套
+            var parent = Path.GetDirectoryName(local)
+                         ?? throw new InvalidOperationException(Strings.Files_InvalidLocalDir);
+            var r = await RunAsync($"pull -a {Quote(remote)} {QuoteLocal(parent)}", serial, ct);
+            if (r.Success) ApplyCreationTimesToPulledTree(local, oldCreation);
+            return r;
+        }
+        else
+        {
+            var parent = Path.GetDirectoryName(local);
+            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+            var r = await RunAsync($"pull -a {Quote(remote)} {QuoteLocal(local)}", serial, ct);
+            if (r.Success) ApplyCreationTimesToPulledTree(local, null);
+            return r;
+        }
+    }
+
+    private static Dictionary<string, DateTime> SnapshotCreationTimes(string directory)
+    {
+        var result = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            result[file] = File.GetCreationTimeUtc(file);
+        return result;
+    }
+
+    private static void ApplyCreationTimesToPulledTree(string directory, Dictionary<string, DateTime>? oldCreation)
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            DateTime? old = oldCreation != null && oldCreation.TryGetValue(file, out var t) ? t : null;
+            ApplyPulledFileTimes(file, old, File.GetLastWriteTimeUtc(file));
+        }
+    }
 
     /// <summary>列出设备目录（ls -la 解析，兼容 toybox/toolbox 两种格式）。</summary>
     public async Task<List<DeviceFile>> ListDirectoryAsync(string serial, string path, CancellationToken ct = default)
@@ -409,7 +572,7 @@ public partial class AdbService
         if (replace) sb.Append(" -r");
         if (grantPermissions) sb.Append(" -g");
         if (allowTest) sb.Append(" -t");
-        sb.Append(' ').Append(Quote(apkPath));
+        sb.Append(' ').Append(QuoteLocal(apkPath));
         return RunAsync(sb.ToString(), serial, ct);
     }
 
@@ -523,6 +686,12 @@ public partial class AdbService
         }
         return result;
     }
+
+    /// <summary>
+    /// 本地路径交给 adb 时统一转成正斜杠：Windows adb 在部分中文/长路径下用反斜杠会报
+    /// "cannot create file/directory ... No such file or directory"，正斜杠路径不受影响。
+    /// </summary>
+    private static string QuoteLocal(string path) => Quote(path.Replace('\\', '/'));
 
     /// <summary>给 adb 自身的参数加引号（push / pull / install 的本地与设备路径，不经过设备端 shell）。</summary>
     private static string Quote(string path) =>

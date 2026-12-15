@@ -806,6 +806,7 @@
 目录会递归删除，无法恢复。</value></data>
   <data name="Files_TreeEmpty" xml:space="preserve"><value>当前目录为空或不可读。可右键刷新，或在上方更换根路径。</value></data>
   <data name="Files_InvalidLocalDir" xml:space="preserve"><value>本机保存目录无效，请填写一个已存在的文件夹</value></data>
+  <data name="Files_NonAsciiUnsupported" xml:space="preserve"><value>路径包含中文或非 ASCII 字符，当前 adb 不支持，请将文件名、文件夹名或所在路径改为英文/数字后重试</value></data>
   <data name="Files_RefreshedFormat" xml:space="preserve"><value>已刷新 {0}（{1} 项）</value></data>
   <data name="Files_PickLocalDir" xml:space="preserve"><value>选择本机保存目录</value></data>
   <data name="Files_Browse" xml:space="preserve"><value>浏览...</value></data>

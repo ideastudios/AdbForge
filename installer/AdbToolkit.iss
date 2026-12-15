@@ -2,7 +2,7 @@
 ; 使用前先运行 scripts/publish.ps1 生成 publish 输出，然后用 ISCC 编译本文件
 [Setup]
 AppName=AdbToolkit
-AppVersion=0.5.2
+AppVersion=0.5.3
 AppPublisher=AdbToolkit
 AppPublisherURL=https://example.com/adbtoolkit
 DefaultDirName={autopf}\AdbToolkit
