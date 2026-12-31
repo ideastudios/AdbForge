@@ -19,7 +19,7 @@
                      Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
 
         <TextBlock Text="{x:Static res:Strings.Common_Busy}" FontSize="11.5"
-                   Foreground="{StaticResource Text.Secondary}"
+                   Foreground="{DynamicResource Text.Secondary}"
                    VerticalAlignment="Center"
                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
 

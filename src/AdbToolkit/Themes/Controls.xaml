@@ -4,19 +4,16 @@
 
     <!-- ===== 控件样式（颜色统一用 DynamicResource 引用调色板，主题切换时自动跟随） ===== -->
 
-    <!-- 全局字体 -->
+    <!-- 全局字体与默认前景色（通过 TextElement.Foreground 继承给所有后代 TextBlock，不抢占 BtnAccent/BtnDanger/NavListBox 的文字色） -->
     <Style TargetType="Window">
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
         <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
     </Style>
 
     <!-- 可见性转换（IsBusy / CanCancel → Visibility） -->
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
     <conv:InverseBoolConverter x:Key="InverseBool"/>
-
-    <Style TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
-    </Style>
 
     <!-- 页面底部状态文字：失败标红、成功标绿，过长时省略并悬浮显示全文 -->
     <Style x:Key="StatusText" TargetType="TextBlock">
@@ -47,7 +44,7 @@
         <Setter Property="Background" Value="{DynamicResource Bg.Card}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Divider}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="CornerRadius" Value="10"/>
         <Setter Property="Padding" Value="16"/>
     </Style>
 
@@ -76,7 +73,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4"
+                            CornerRadius="6"
                             SnapsToDevicePixels="True">
                         <ContentPresenter Margin="{TemplateBinding Padding}"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -86,7 +83,10 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource Bg.Hover}"/>
-                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Border}"/>
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Text.Secondary}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource Bg.Active}"/>
@@ -107,21 +107,29 @@
         </Style.Triggers>
     </Style>
 
-    <!-- 主操作按钮（蓝色实心） -->
+    <!-- 主操作按钮（现代蓝实心 + 强制纯白文字，防止全局 TextBlock 隐式样式在浅色模式下把文字染黑） -->
     <Style x:Key="BtnAccent" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource Accent}"/>
         <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Root"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="4"
+                            CornerRadius="6"
                             SnapsToDevicePixels="True">
                         <ContentPresenter Margin="{TemplateBinding Padding}"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="White"/>
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -160,7 +168,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4"
+                            CornerRadius="6"
                             SnapsToDevicePixels="True">
                         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -168,7 +176,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Bg.Hover}"/>
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Text.Secondary}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Accent}"/>
@@ -345,16 +353,23 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Root" Background="Transparent"
-                            BorderBrush="Transparent" BorderThickness="1,1,1,1"
+                            BorderBrush="Transparent" BorderThickness="1,1,1,0"
                             CornerRadius="6,6,0,0"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                        <Grid>
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                            <Border x:Name="ActiveBar" Height="2" VerticalAlignment="Bottom"
+                                    Margin="-14,0,-14,-7" CornerRadius="1"
+                                    Background="{DynamicResource Accent}" Visibility="Collapsed"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource Bg.Card}"/>
                             <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Divider}"/>
+                            <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
                             <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -459,23 +474,37 @@
                 <Style TargetType="ListBoxItem">
                     <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}"/>
                     <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
                                 <Border x:Name="Root"
                                         Background="Transparent"
-                                        CornerRadius="6"
-                                        Padding="12,9"
-                                        Margin="8,2">
-                                    <ContentPresenter/>
+                                        CornerRadius="7"
+                                        Padding="10,9"
+                                        Margin="10,2">
+                                    <Grid>
+                                        <Border x:Name="Indicator"
+                                                Width="3" Height="16"
+                                                CornerRadius="1.5"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                Margin="-4,0,0,0"
+                                                Background="{DynamicResource Accent}"
+                                                Visibility="Collapsed"/>
+                                        <ContentPresenter Margin="6,0,0,0"/>
+                                    </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Root" Property="Background" Value="{DynamicResource Bg.Hover}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
                                     </Trigger>
                                     <Trigger Property="IsSelected" Value="True">
                                         <Setter TargetName="Root" Property="Background" Value="{DynamicResource Bg.Active}"/>
+                                        <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
                                         <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -757,6 +786,81 @@
                 </Style>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- 细窄现代 ScrollBar（跟随深浅主题，消除深色模式下原生亮灰滚动条割裂感） -->
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="MinWidth" Value="10"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border x:Name="ThumbBar"
+                                                    Background="{DynamicResource Border}"
+                                                    CornerRadius="4"
+                                                    Margin="2"/>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource Text.Secondary}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource Accent}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="Height" Value="10"/>
+                <Setter Property="MinHeight" Value="10"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Grid Background="{TemplateBinding Background}">
+                                <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                    <Track.Thumb>
+                                        <Thumb>
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border x:Name="ThumbBar"
+                                                            Background="{DynamicResource Border}"
+                                                            CornerRadius="4"
+                                                            Margin="2"/>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource Text.Secondary}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsDragging" Value="True">
+                                                            <Setter TargetName="ThumbBar" Property="Background" Value="{DynamicResource Accent}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
 </ResourceDictionary>

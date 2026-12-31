@@ -49,28 +49,46 @@ public class ScreenInputViewModel : BusyViewModel
         Sizes = new List<string> { Strings.Screen_DefaultSize, "1280x720", "1920x1080" };
         Status = Strings.More_Ready;
 
-        ShotCommand = new RelayCommand(async () => await RunBusyAsync(ShotAsync));
+        ShotCommand = new RelayCommand(async () => await RunBusyAsync(ShotAsync, cancellable: true));
         OpenFolderCommand = new RelayCommand(OpenFolder);
         RecordStartCommand = new RelayCommand(async () => await RunBusyAsync(RecordStartAsync), () => !IsRecording);
-        RecordStopCommand = new RelayCommand(async () => await RunBusyAsync(RecordStopAsync), () => IsRecording);
+        RecordStopCommand = new RelayCommand(async () => await RunBusyAsync(ct => RecordStopAsync(auto: false, ct), cancellable: true), () => IsRecording);
         QuickKeyCommand = new RelayCommand(async p =>
         {
             if (p is string cmd) await RunQuietAsync(cmd);
         });
         SendTextCommand = new RelayCommand(async () => await RunBusyAsync(SendTextAsync));
-        TapCommand = new RelayCommand(async () => await RunQuietAsync($"input tap {TapX} {TapY}"));
+        TapCommand = new RelayCommand(async () =>
+        {
+            if (!int.TryParse(TapX.Trim(), out var x) || !int.TryParse(TapY.Trim(), out var y))
+            {
+                SetError(Strings.Perf_EnterValidNumber);
+                return;
+            }
+            await RunQuietAsync($"input tap {x} {y}");
+        });
         SwipeCommand = new RelayCommand(async () =>
-            await RunQuietAsync($"input swipe {SwipeX1} {SwipeY1} {SwipeX2} {SwipeY2} {SwipeMs}"));
-        UiDumpCommand = new RelayCommand(async () => await RunBusyAsync(UiDumpAsync));
+        {
+            if (!int.TryParse(SwipeX1.Trim(), out var x1) || !int.TryParse(SwipeY1.Trim(), out var y1) ||
+                !int.TryParse(SwipeX2.Trim(), out var x2) || !int.TryParse(SwipeY2.Trim(), out var y2) ||
+                !int.TryParse(SwipeMs.Trim(), out var ms) || ms <= 0)
+            {
+                SetError(Strings.Perf_EnterValidNumber);
+                return;
+            }
+            await RunQuietAsync($"input swipe {x1} {y1} {x2} {y2} {ms}");
+        });
+        UiDumpCommand = new RelayCommand(async () => await RunBusyAsync(UiDumpAsync, cancellable: true));
         MonkeyStartCommand = new RelayCommand(async () => await RunBusyAsync(MonkeyStartAsync), () => !IsMonkeyRunning);
         MonkeyStopCommand = new RelayCommand(MonkeyStop, () => IsMonkeyRunning);
 
         lock (Alive) Alive.Add(this);
 
-        // 录屏绑定启动时的设备：切换选择只提示，不杀录制
+        // 录屏绑定启动时的设备：切换选择只提示，不杀录制；Monkey 切设备时停止避免误导
         DeviceStore.SelectionChanged += (oldSerial, newSerial) =>
         {
             if (oldSerial == newSerial) return;
+            if (IsMonkeyRunning) MonkeyStop();
             if (IsRecording && _recordSerial != null && _recordSerial != newSerial)
                 SetStatus(string.Format(Strings.Screen_RecordingOnOtherDeviceFormat, _recordSerial), StatusKind.Error);
         };
@@ -194,14 +212,21 @@ public class ScreenInputViewModel : BusyViewModel
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-        var r = await AppSession.Adb.RunShellAsync(shellCommand, serial);
-        if (r.Success)
-            SetStatus(string.Format(Strings.Screen_ExecutedFormat, shellCommand), StatusKind.Success);
-        else
-            SetFailed(r.Combined.Trim());
+        try
+        {
+            var r = await AppSession.Adb.RunShellAsync(shellCommand, serial);
+            if (r.Success)
+                SetStatus(string.Format(Strings.Screen_ExecutedFormat, shellCommand), StatusKind.Success);
+            else
+                SetFailed(r.Combined.Trim());
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_FailedFormat, ex.Message);
+        }
     }
 
-    private async Task ShotAsync()
+    private async Task ShotAsync(CancellationToken ct)
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
@@ -209,26 +234,34 @@ public class ScreenInputViewModel : BusyViewModel
         Directory.CreateDirectory(ShotFolder);
         var file = Path.Combine(ShotFolder, $"screenshot_{DateTime.Now:yyyyMMdd_HHmmss}.png");
         Status = Strings.Screen_TakingShot;
-        var png = await AppSession.Adb.CaptureScreenAsync(serial);
-        await File.WriteAllBytesAsync(file, png);
+        var png = await AppSession.Adb.CaptureScreenAsync(serial, ct);
+        await File.WriteAllBytesAsync(file, png, ct);
         SetStatus(string.Format(Strings.Common_SavedFormat, file), StatusKind.Success);
     }
 
     private void OpenFolder()
     {
-        Directory.CreateDirectory(ShotFolder);
-        AppSession.Settings.ScreenShotDir = ShotFolder;
-        AppSession.Settings.Save();
-        Process.Start(new ProcessStartInfo { FileName = ShotFolder, UseShellExecute = true });
+        try
+        {
+            Directory.CreateDirectory(ShotFolder);
+            AppSession.Settings.ScreenShotDir = ShotFolder;
+            AppSession.Settings.Save();
+            Process.Start(new ProcessStartInfo { FileName = ShotFolder, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_OpenFailedFormat, ex.Message);
+        }
     }
 
-    private async Task RecordStartAsync()
+    private Task RecordStartAsync()
     {
         var serial = DeviceStore.SelectedSerial;
-        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return Task.CompletedTask; }
 
         var devicePath = "/sdcard/adbtoolkit_record.mp4";
         var size = SelectedSize == Strings.Screen_DefaultSize ? null : SelectedSize;
+        var limit = Math.Clamp(TimeLimit, 3, 180);
         _recordSerial = serial;
         _recordUserStop = false;
         IsRecording = true;
@@ -238,7 +271,7 @@ public class ScreenInputViewModel : BusyViewModel
         proc = AppSession.Adb.StartScreenrecord(
             serial, devicePath,
             int.TryParse(SelectedBitrate, out var br) ? br : 8,
-            Math.Clamp(TimeLimit, 3, 180),
+            limit,
             size,
             code => System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
             {
@@ -246,8 +279,8 @@ public class ScreenInputViewModel : BusyViewModel
                 OnRecordProcessExited(code);
             }));
         _recordProcess = proc;
-        Status = string.Format(Strings.Screen_RecordingFormat, TimeLimit);
-        await Task.CompletedTask;
+        Status = string.Format(Strings.Screen_RecordingFormat, limit);
+        return Task.CompletedTask;
     }
 
     /// <summary>录屏进程退出：用户停止 → 静默（停止流程自己拉取）；到时自然结束 → 自动拉取；异常退出 → 报错。</summary>
@@ -260,22 +293,28 @@ public class ScreenInputViewModel : BusyViewModel
         _recordProcess = null;
         IsRecording = false;
 
-        if (code == 0)
+        try
         {
-            // 到时自然结束：文件留在设备上，自动拉回来
-            SetStatus(Strings.Screen_RecordTimeUp);
-            await RecordStopAsync(auto: true);
+            if (code == 0)
+            {
+                // 到时自然结束：文件留在设备上，自动拉回来
+                SetStatus(Strings.Screen_RecordTimeUp);
+                await RecordStopAsync(auto: true, CancellationToken.None);
+            }
+            else
+            {
+                SetErrorFormat(Strings.Screen_RecordFailedFormat, code);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            SetErrorFormat(Strings.Screen_RecordFailedFormat, code);
+            LogService.Error("录屏自动收尾失败", ex);
+            SetErrorFormat(Strings.Common_FailedFormat, ex.Message);
         }
     }
 
-    private async Task RecordStopAsync() => await RecordStopAsync(auto: false);
-
     /// <summary>停止录屏（杀进程等设备收尾）并拉取视频到本机。auto=true 表示到时自然结束后的自动拉取。</summary>
-    private async Task RecordStopAsync(bool auto)
+    private async Task RecordStopAsync(bool auto, CancellationToken ct)
     {
         var serial = _recordSerial;
         var p = _recordProcess;
@@ -290,16 +329,16 @@ public class ScreenInputViewModel : BusyViewModel
         if (serial is null) return;
 
         // 设备端需要一点时间写入文件尾
-        await Task.Delay(1500);
+        await Task.Delay(1500, ct);
 
         Directory.CreateDirectory(ShotFolder);
         var local = Path.Combine(ShotFolder, $"record_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
         Status = Strings.Screen_PullingRecord;
-        var r = await AppSession.Adb.PullAsync(serial, "/sdcard/adbtoolkit_record.mp4", local);
+        var r = await AppSession.Adb.PullAsync(serial, "/sdcard/adbtoolkit_record.mp4", local, ct);
         if (r.Success)
         {
             SetStatus(string.Format(Strings.Screen_RecordSavedFormat, local), StatusKind.Success);
-            await AppSession.Adb.RunShellAsync("rm -f /sdcard/adbtoolkit_record.mp4", serial);
+            await AppSession.Adb.RunShellAsync("rm -f /sdcard/adbtoolkit_record.mp4", serial, ct);
         }
         else if (!auto)
         {
@@ -330,13 +369,13 @@ public class ScreenInputViewModel : BusyViewModel
             SetFailed(r.Combined.Trim());
     }
 
-    private async Task UiDumpAsync()
+    private async Task UiDumpAsync(CancellationToken ct)
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
 
         Status = Strings.Screen_UiDumping;
-        var dump = await AppSession.Adb.RunShellAsync("uiautomator dump /sdcard/uidump.xml", serial);
+        var dump = await AppSession.Adb.RunShellAsync("uiautomator dump /sdcard/uidump.xml", serial, ct);
         if (AdbService.ShellFailed(dump))
         {
             SetErrorFormat(Strings.Screen_UiDumpFailedFormat, dump.Combined.Trim());
@@ -345,23 +384,30 @@ public class ScreenInputViewModel : BusyViewModel
 
         Directory.CreateDirectory(ShotFolder);
         var local = Path.Combine(ShotFolder, $"uidump_{DateTime.Now:yyyyMMdd_HHmmss}.xml");
-        var pull = await AppSession.Adb.PullAsync(serial, "/sdcard/uidump.xml", local);
-        await AppSession.Adb.RunShellAsync("rm -f /sdcard/uidump.xml", serial);
+        var pull = await AppSession.Adb.PullAsync(serial, "/sdcard/uidump.xml", local, ct);
+        await AppSession.Adb.RunShellAsync("rm -f /sdcard/uidump.xml", serial, ct);
         if (pull.Success)
             SetStatus(string.Format(Strings.Screen_UiDumpSavedFormat, local), StatusKind.Success);
         else
             SetFailed(pull.Combined.Trim());
     }
 
-    private async Task MonkeyStartAsync()
+    private Task MonkeyStartAsync()
     {
         var serial = DeviceStore.SelectedSerial;
-        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return Task.CompletedTask; }
         var pkg = MonkeyPackage.Trim();
-        if (pkg.Length == 0) { Status = Strings.Screen_EnterMonkeyPkg; return; }
+        if (pkg.Length == 0) { Status = Strings.Screen_EnterMonkeyPkg; return Task.CompletedTask; }
+
+        if (!int.TryParse(MonkeyThrottle.Trim(), out var throttle) || throttle < 0 ||
+            !int.TryParse(MonkeyCount.Trim(), out var count) || count <= 0)
+        {
+            SetError(Strings.Perf_EnterValidNumber);
+            return Task.CompletedTask;
+        }
 
         var seedPart = int.TryParse(MonkeySeed, out var seed) && seed > 0 ? $"-s {seed} " : "";
-        var cmd = $"monkey -p {AdbService.ShellArg(pkg)} {seedPart}--throttle {MonkeyThrottle} -v {MonkeyCount}";
+        var cmd = $"monkey -p {AdbService.ShellArg(pkg)} {seedPart}--throttle {throttle} -v {count}";
 
         MonkeyLog.Clear();
         IsMonkeyRunning = true;
@@ -390,8 +436,8 @@ public class ScreenInputViewModel : BusyViewModel
                 });
             });
         _monkeyProcess = proc;
-        Status = string.Format(Strings.Screen_MonkeyRunningFormat, pkg, MonkeyCount);
-        await Task.CompletedTask;
+        Status = string.Format(Strings.Screen_MonkeyRunningFormat, pkg, count);
+        return Task.CompletedTask;
     }
 
     private void MonkeyStop()

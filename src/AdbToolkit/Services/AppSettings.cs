@@ -4,9 +4,11 @@ using System.Text.Json.Serialization;
 
 namespace AdbToolkit.Services;
 
-/// <summary>应用设置，持久化到 %APPDATA%\AdbToolkit\settings.json。</summary>
+/// <summary>应用设置，持久化到 %APPDATA%\AdbToolkit\settings.json（原子写入）。</summary>
 public class AppSettings
 {
+    private static readonly object SaveLock = new();
+
     /// <summary>adb.exe 完整路径；为空表示自动探测。</summary>
     public string AdbPath { get; set; } = "";
 
@@ -22,7 +24,7 @@ public class AppSettings
     /// <summary>上次 APK 提取目录（提取对话框记住位置）。</summary>
     public string LastExtractDir { get; set; } = "";
 
-    /// <summary>主题："light" / "dark"（启动时应用，修改后需重启）。</summary>
+    /// <summary>主题："light" / "dark"。</summary>
     public string Theme { get; set; } = ThemeManager.Light;
 
     /// <summary>界面语言："zh" / "en"（启动时应用，修改后需重启）。</summary>
@@ -31,7 +33,7 @@ public class AppSettings
     /// <summary>关闭主窗口时是否隐藏到系统托盘（关闭 = 直接退出）。</summary>
     public bool HideToTrayOnClose { get; set; }
 
-    /// <summary>更新服务器地址（托管版本描述 JSON）；为空表示不检查。</summary>
+    /// <summary>更新服务器地址（托管版本描述 JSON）；为空表示使用 GitHub Releases。</summary>
     public string UpdateUrl { get; set; } = "";
 
     /// <summary>文件页上次的根路径与本机保存目录（重启后恢复）。</summary>
@@ -65,7 +67,7 @@ public class AppSettings
     /// 序列化选项。窗口位置字段未记录时是 double.NaN，而 NaN / Infinity 不是合法 JSON，
     /// 默认序列化会抛异常——用转换器把它们写成 null，读取时还原为 NaN。
     /// </summary>
-    private static readonly JsonSerializerOptions JsonOpts = new()
+    internal static readonly JsonSerializerOptions JsonOpts = new()
     {
         WriteIndented = true,
         Converters = { new NaNDoubleConverter() },
@@ -83,29 +85,53 @@ public class AppSettings
         }
     }
 
-    public static AppSettings Load()
+    public static AppSettings Load() => LoadFromPath(FilePath);
+
+    internal static AppSettings LoadFromPath(string filePath)
     {
         try
         {
-            if (File.Exists(FilePath))
+            if (File.Exists(filePath))
             {
-                var json = File.ReadAllText(FilePath);
-                // 兼容 PowerShell Set-Content -Encoding UTF8 写入的 BOM（否则 JSON 解析失败、设置全部回退默认）
+                var json = File.ReadAllText(filePath);
+                // 兼容 PowerShell Set-Content -Encoding UTF8 写入的 BOM
                 if (json.Length > 0 && json[0] == '\uFEFF') json = json[1..];
                 var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOpts);
                 if (settings != null) return settings;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // 配置损坏时退回默认值
+            LogService.Error($"配置文件损坏，已回退默认设置: {filePath}", ex);
+            try
+            {
+                if (File.Exists(filePath))
+                    File.Copy(filePath, filePath + ".corrupt", overwrite: true);
+            }
+            catch { /* 备份失败忽略 */ }
         }
         return new AppSettings();
     }
 
-    public void Save()
+    public void Save() => SaveToPath(FilePath);
+
+    internal void SaveToPath(string filePath)
     {
-        Directory.CreateDirectory(Dir);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOpts));
+        try
+        {
+            lock (SaveLock)
+            {
+                var dir = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var tmp = filePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOpts));
+                File.Move(tmp, filePath, overwrite: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            // 保存失败记录日志，不向上抛出以免阻塞窗口关闭
+            LogService.Error($"保存配置文件失败: {filePath}", ex);
+        }
     }
 }

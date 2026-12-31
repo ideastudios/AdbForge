@@ -63,6 +63,7 @@ public partial class PerfViewModel : BusyViewModel
     private static partial Regex PkgFlagsRegex();
 
     private readonly DispatcherTimer _autoTimer;
+    private bool _autoTickBusy;
 
     /// <summary>设备信息是哪台设备加载的；切换设备后重新加载。</summary>
     private string? _loadedSerial;
@@ -73,7 +74,14 @@ public partial class PerfViewModel : BusyViewModel
     public PerfViewModel()
     {
         _autoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        _autoTimer.Tick += async (_, _) => await RunBusyAsync(async _ => await RefreshBatteryAndHardwareAsync());
+        _autoTimer.Tick += async (_, _) =>
+        {
+            if (IsBusy || _autoTickBusy || DeviceStore.SelectedSerial is null) return;
+            _autoTickBusy = true;
+            try { await RefreshBatteryAndHardwareAsync(); }
+            catch { /* 后台静默刷新失败不打扰用户 */ }
+            finally { _autoTickBusy = false; }
+        };
 
         Status = Strings.More_Ready;
         LoadDeviceInfoCommand = new RelayCommand(async () =>
@@ -106,7 +114,7 @@ public partial class PerfViewModel : BusyViewModel
             DeviceInfo = "";
             if (oldSerial is null) return;
             if (IsBusy) { Status = Strings.Common_DeviceChanged; return; }
-            _ = RunBusyAsync(async _ => await LoadOnNavigateAsync());
+            _ = LoadOnNavigateAsync();
         };
     }
 
@@ -293,7 +301,7 @@ public partial class PerfViewModel : BusyViewModel
         if (pkg.Length == 0) { Status = Strings.Perf_EnterPackage; return; }
 
         Status = string.Format(Strings.Perf_QueryingFormat, pkg);
-        var r = await RunShell($"dumpsys package {pkg}");
+        var r = await RunShell($"dumpsys package {AdbService.ShellArg(pkg)}");
         if (r.StdOut.Contains("Unable to find package") || !VersionNameRegex().IsMatch(r.StdOut))
         {
             AppDetailText = string.Format(Strings.Perf_AppNotFoundFormat, pkg);
@@ -333,7 +341,7 @@ public partial class PerfViewModel : BusyViewModel
         var pkg = DetailPackage.Trim();
         if (pkg.Length == 0) { Status = Strings.Perf_EnterPackage; return; }
         var r = await RunShell(
-            $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d \"package:{pkg}\"");
+            $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d {AdbService.ShellArg($"package:{pkg}")}");
         Status = r.Success
             ? string.Format(Strings.Apps_SystemDetailOpenedFormat, pkg)
             : string.Format(Strings.Common_OpenFailedFormat, r.Combined.Trim());
@@ -426,10 +434,11 @@ public partial class PerfViewModel : BusyViewModel
             SetError(Strings.Perf_EnterValidNumber);
             return;
         }
-        await RunShell($"dumpsys battery set level {Math.Clamp(level, 1, 100)}");
+        var clamped = Math.Clamp(level, 1, 100);
+        await RunShell($"dumpsys battery set level {clamped}");
         _batterySimulated = true;
         await RefreshBatteryAsync();
-        SetStatus(string.Format(Strings.Perf_BattSimulatedFormat, level), StatusKind.Success);
+        SetStatus(string.Format(Strings.Perf_BattSimulatedFormat, clamped), StatusKind.Success);
     }
 
     private async Task BatteryResetAsync()
@@ -444,7 +453,7 @@ public partial class PerfViewModel : BusyViewModel
     {
         var pkg = MemPackage.Trim();
         if (pkg.Length == 0) { Status = Strings.Perf_EnterPackage; return; }
-        var r = await RunShell($"dumpsys meminfo {pkg}");
+        var r = await RunShell($"dumpsys meminfo {AdbService.ShellArg(pkg)}");
         MemInfoText = r.StdOut.Trim();
         Status = r.Success
             ? string.Format(Strings.Perf_MemLoadedFormat, pkg)
@@ -470,7 +479,7 @@ public partial class PerfViewModel : BusyViewModel
         var lines = new StringBuilder();
         for (var i = 0; i < n; i++)
         {
-            var r = await RunShell($"am start -W -n {comp}", ct);
+            var r = await RunShell($"am start -W -n {AdbService.ShellArg(comp)}", ct);
             var m = TotalTimeRegex().Match(r.StdOut);
             if (m.Success)
             {
@@ -495,7 +504,7 @@ public partial class PerfViewModel : BusyViewModel
     {
         var pkg = GfxPackage.Trim();
         if (pkg.Length == 0) { Status = Strings.Perf_EnterPackage; return; }
-        var r = await RunShell($"dumpsys gfxinfo {pkg}");
+        var r = await RunShell($"dumpsys gfxinfo {AdbService.ShellArg(pkg)}");
         var total = GfxTotalRegex().Match(r.StdOut);
         var janky = GfxJankyRegex().Match(r.StdOut);
         GfxResult = total.Success
@@ -563,7 +572,7 @@ public partial class PerfViewModel : BusyViewModel
         for (var i = 0; i < gpuNameList.Count; i++)
         {
             var freq = i < gpuCurList.Count ? FmtFreq(gpuCurList[i]) : "—";
-            GpuFreqs.Add($"{gpuNameList[i]}：{freq}");
+            GpuFreqs.Add($"{gpuNameList[i]}: {freq}");
         }
 
         // 温度（type 与 temp 按 glob 顺序一一对应）
@@ -573,7 +582,7 @@ public partial class PerfViewModel : BusyViewModel
         for (var i = 0; i < typeList.Length; i++)
         {
             var v = i < tempList.Length && double.TryParse(tempList[i], out var mv) ? $"{mv / 1000.0:F1} °C" : tempList.ElementAtOrDefault(i) ?? "";
-            ThermalZones.Add($"{typeList[i]}：{v}");
+            ThermalZones.Add($"{typeList[i]}: {v}");
         }
     }
 
@@ -587,7 +596,9 @@ public partial class PerfViewModel : BusyViewModel
 
     private async Task LoadDropBoxAsync()
     {
-        var entries = await AppSession.Adb.ListDropBoxAsync(DeviceStore.SelectedSerial!);
+        var serial = DeviceStore.SelectedSerial;
+        if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
+        var entries = await AppSession.Adb.ListDropBoxAsync(serial);
         DropBoxEntries.Clear();
         foreach (var e in entries.TakeLast(200)) DropBoxEntries.Add(e);
         Status = string.Format(Strings.Perf_DropBoxCountFormat, entries.Count, Math.Min(200, entries.Count));
@@ -596,7 +607,7 @@ public partial class PerfViewModel : BusyViewModel
     private async Task ViewSelectedDropBoxAsync()
     {
         if (SelectedDropBox is null) { Status = Strings.Perf_SelectDropBoxFirst; return; }
-        var r = await RunShell($"dumpsys dropbox --print {SelectedDropBox.Tag}");
+        var r = await RunShell($"dumpsys dropbox --print {AdbService.ShellArg(SelectedDropBox.Tag)}");
         var text = r.StdOut.Trim();
         DropBoxText = text.Length > 20000 ? text[..20000] + Strings.More_TruncatedSuffix : text;
         Status = string.Format(Strings.Perf_DropBoxLoadedFormat, SelectedDropBox.Tag);

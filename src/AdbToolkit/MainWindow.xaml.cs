@@ -19,21 +19,25 @@ public partial class MainWindow : Window
         RestoreWindowPlacement();
     }
 
-    /// <summary>恢复上次关闭时的窗口位置与大小（越界或没记录时用 XAML 默认值）。</summary>
+    /// <summary>恢复上次关闭时的窗口位置与大小（允许 Win10/11 贴边 -7px 阴影，只要足够区域在屏幕内即恢复）。</summary>
     private void RestoreWindowPlacement()
     {
         var s = AppSession.Settings;
-        if (double.IsNaN(s.WindowWidth) || double.IsNaN(s.WindowHeight)) return;
+        if (double.IsNaN(s.WindowWidth) || double.IsNaN(s.WindowHeight)
+            || double.IsNaN(s.WindowLeft) || double.IsNaN(s.WindowTop)) return;
 
-        var virtualLeft = SystemParameters.VirtualScreenLeft;
-        var virtualTop = SystemParameters.VirtualScreenTop;
-        var virtualRight = virtualLeft + SystemParameters.VirtualScreenWidth;
-        var virtualBottom = virtualTop + SystemParameters.VirtualScreenHeight;
+        if (s.WindowWidth < MinWidth || s.WindowHeight < MinHeight) return;
 
-        if (s.WindowLeft >= virtualLeft && s.WindowTop >= virtualTop
-            && s.WindowLeft + s.WindowWidth <= virtualRight
-            && s.WindowTop + s.WindowHeight <= virtualBottom
-            && s.WindowWidth >= MinWidth && s.WindowHeight >= MinHeight)
+        var virtualRect = new Rect(
+            SystemParameters.VirtualScreenLeft,
+            SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth,
+            SystemParameters.VirtualScreenHeight);
+        var savedRect = new Rect(s.WindowLeft, s.WindowTop, s.WindowWidth, s.WindowHeight);
+        var intersection = Rect.Intersect(virtualRect, savedRect);
+
+        // 只要至少有 200x100 区域处于可见虚拟桌面内即可安全恢复
+        if (!intersection.IsEmpty && intersection.Width >= 200 && intersection.Height >= 100)
         {
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = s.WindowLeft;
@@ -44,13 +48,33 @@ public partial class MainWindow : Window
         if (s.WindowMaximized) WindowState = WindowState.Maximized;
     }
 
-    /// <summary>记录当前窗口位置与大小（真实退出或隐藏到托盘时都保存）。</summary>
+    /// <summary>记录当前窗口位置与大小（最小化/最大化时保存 RestoreBounds，避免写入 -32000）。</summary>
     private void SaveWindowPlacement()
     {
         var s = AppSession.Settings;
         if (WindowState == WindowState.Maximized)
         {
             s.WindowMaximized = true;
+            var rb = RestoreBounds;
+            if (!rb.IsEmpty && rb.Width >= MinWidth && rb.Height >= MinHeight)
+            {
+                s.WindowLeft = rb.Left;
+                s.WindowTop = rb.Top;
+                s.WindowWidth = rb.Width;
+                s.WindowHeight = rb.Height;
+            }
+        }
+        else if (WindowState == WindowState.Minimized)
+        {
+            s.WindowMaximized = false;
+            var rb = RestoreBounds;
+            if (!rb.IsEmpty && rb.Width >= MinWidth && rb.Height >= MinHeight)
+            {
+                s.WindowLeft = rb.Left;
+                s.WindowTop = rb.Top;
+                s.WindowWidth = rb.Width;
+                s.WindowHeight = rb.Height;
+            }
         }
         else
         {
@@ -71,7 +95,7 @@ public partial class MainWindow : Window
         AppSession.Settings.Save();
         var firstRun = new Views.FirstRunWindow { Owner = this };
         firstRun.ShowDialog();
-        if (firstRun.OpenSettingsRequested && DataContext is ViewModels.MainViewModel vm)
+        if (firstRun.OpenSettingsRequested && DataContext is MainViewModel vm)
         {
             vm.SelectedNav = vm.NavItems.FirstOrDefault(n => n.PageType == typeof(Views.SettingsView));
         }
@@ -79,7 +103,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 关闭窗口：若开启"关闭时隐藏到托盘"则拦截关闭、隐藏窗口并常驻托盘；
-    /// 否则正常退出并清理托盘图标。
+    /// 否则正常退出并清理托盘图标与后台轮询。
     /// </summary>
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -96,6 +120,8 @@ public partial class MainWindow : Window
         }
 
         SaveWindowPlacement();
+        if (DataContext is MainViewModel vm)
+            vm.Shutdown();
         TrayService.Dispose();
     }
 

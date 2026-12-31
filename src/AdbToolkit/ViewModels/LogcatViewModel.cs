@@ -29,6 +29,9 @@ public class LogcatViewModel : BusyViewModel
     /// <summary>屏显最大行数，超过后移除最老的。</summary>
     private const int MaxDisplayEntries = 5000;
 
+    /// <summary>待处理队列硬上限：防止切走页面（停止定时器）后高流量日志导致内存无限增长 OOM。</summary>
+    private const int MaxPendingEntries = 20000;
+
     /// <summary>异常退出时随状态展示的 stderr 末尾行数。</summary>
     private const int ErrorTailLines = 3;
 
@@ -318,7 +321,12 @@ public class LogcatViewModel : BusyViewModel
     private void OnLineReceived(string line)
     {
         var entry = ParseLine(line);
-        lock (_sync) _pending.Enqueue(entry);
+        lock (_sync)
+        {
+            while (_pending.Count >= MaxPendingEntries)
+                _pending.Dequeue();
+            _pending.Enqueue(entry);
+        }
     }
 
     internal static LogEntry ParseLine(string line)
@@ -409,8 +417,15 @@ public class LogcatViewModel : BusyViewModel
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-        await AppSession.Adb.ClearLogcatAsync(serial);
-        SetStatus(Strings.Logcat_DeviceBufferCleared, StatusKind.Success);
+        try
+        {
+            await AppSession.Adb.ClearLogcatAsync(serial);
+            SetStatus(Strings.Logcat_DeviceBufferCleared, StatusKind.Success);
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_FailedFormat, ex.Message);
+        }
     }
 
     // ---------- 过滤 ----------
@@ -460,7 +475,14 @@ public class LogcatViewModel : BusyViewModel
                 ? e.Raw
                 : $"{e.Time} {e.Pid,5} {e.Tid,5} {e.Level} {e.Tag}: {e.Message}");
         }
-        File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8);
-        SetStatus(string.Format(Strings.Logcat_SavedFormat, snapshot.Length, dialog.FileName), StatusKind.Success);
+        try
+        {
+            File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8);
+            SetStatus(string.Format(Strings.Logcat_SavedFormat, snapshot.Length, dialog.FileName), StatusKind.Success);
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_FailedFormat, ex.Message);
+        }
     }
 }

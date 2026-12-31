@@ -6,16 +6,16 @@
         Width="780" Height="620"
         MinWidth="560" MinHeight="420"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource Bg.Window}">
+        Background="{DynamicResource Bg.Window}">
     <DockPanel Margin="10">
         <TextBlock DockPanel.Dock="Top" Text="{x:Static res:Strings.AppDetail_CopyHint}"
-                   FontSize="11" Foreground="{StaticResource Text.Secondary}" Margin="2,0,0,6"/>
+                   FontSize="11" Foreground="{DynamicResource Text.Secondary}" Margin="2,0,0,6"/>
         <TextBox Text="{Binding Text, Mode=OneWay}"
                  IsReadOnly="True"
                  FontFamily="Consolas" FontSize="12"
                  AcceptsReturn="True" TextWrapping="NoWrap"
                  VerticalScrollBarVisibility="Auto"
                  HorizontalScrollBarVisibility="Auto"
-                 Background="{StaticResource Bg.Sunken}"/>
+                 Background="{DynamicResource Bg.Sunken}"/>
     </DockPanel>
 </Window>

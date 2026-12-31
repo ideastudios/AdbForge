@@ -61,7 +61,7 @@
                              AcceptsReturn="True" TextWrapping="NoWrap"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                              MinHeight="60" MaxHeight="140" Margin="0,8,0,0"
-                             BorderThickness="0" Background="{StaticResource Bg.Sunken}"/>
+                             BorderThickness="0" Background="{DynamicResource Bg.Sunken}"/>
                 </StackPanel>
             </Border>
 
@@ -70,7 +70,7 @@
                 <StackPanel>
                     <TextBlock Text="{x:Static res:Strings.More_ProxyTitle}" Style="{StaticResource CardTitle}"/>
                     <TextBlock Text="{Binding ProxyCurrentDisplay}" FontSize="12"
-                               Foreground="{StaticResource Text.Secondary}"/>
+                               Foreground="{DynamicResource Text.Secondary}"/>
                     <DockPanel Margin="0,8,0,0">
                         <TextBlock DockPanel.Dock="Left" Text="host:port" VerticalAlignment="Center"
                                    FontSize="12" Margin="0,0,6,0"/>
@@ -83,7 +83,7 @@
                         <Button Content="{x:Static res:Strings.More_ProxyClear}" Style="{StaticResource BtnDanger}" Margin="8,0,0,0"
                                 Command="{Binding ProxyClearCommand}"/>
                     </StackPanel>
-                    <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                    <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                Margin="0,8,0,0"
                                Text="{x:Static res:Strings.More_ProxyHelp}"/>
                 </StackPanel>
@@ -121,7 +121,7 @@
                         <Button Content="{x:Static res:Strings.More_PermRevoke}" Style="{StaticResource BtnDanger}" Margin="8,0,0,0"
                                 Command="{Binding PermissionGrantCommand}" CommandParameter="revoke"/>
                     </StackPanel>
-                    <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                    <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="{x:Static res:Strings.More_PermHelp}"/>
                 </StackPanel>
@@ -150,7 +150,7 @@
                         <Button Content="start-server" Style="{StaticResource BtnAccent}" Margin="8,0,0,0"
                                 Command="{Binding ServerStartCommand}"/>
                     </StackPanel>
-                    <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                    <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="{x:Static res:Strings.More_ServerHelp}"/>
                 </StackPanel>
@@ -158,10 +158,10 @@
 
             <!-- ======= Sideload ======= -->
             <Border Width="385" Style="{StaticResource Card}" Padding="14" Margin="0,0,12,12"
-                    BorderBrush="{StaticResource Danger.Border}">
+                    BorderBrush="{DynamicResource Danger.Border}">
                 <StackPanel>
                     <TextBlock Text="{x:Static res:Strings.More_SideloadTitle}" Style="{StaticResource CardTitle}"
-                               Foreground="{StaticResource Status.Error}"/>
+                               Foreground="{DynamicResource Status.Error}"/>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="{x:Static res:Strings.More_SideloadPick}" Margin="8,0,0,0" Click="PickZip_Click"/>
                         <TextBox Text="{Binding SideloadZip, UpdateSourceTrigger=PropertyChanged}"
@@ -184,7 +184,7 @@
                         <Button Content="{x:Static res:Strings.Logcat_Stop}" Margin="6,0,0,0" Command="{Binding LogBufStopCommand}"/>
                         <Button Content="{x:Static res:Strings.More_DeviceLogPull}" Margin="6,0,0,0" Command="{Binding LogBufPullCommand}"/>
                     </WrapPanel>
-                    <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                    <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="{x:Static res:Strings.More_DeviceLogHelp}"/>
                 </StackPanel>

@@ -318,7 +318,6 @@ public class FilesViewModel : BusyViewModel
 
         var node = SelectedNode is { IsPlaceholder: false } s ? s : null;
         var target = node is null ? null : node.IsExpandable ? node : node.Parent;
-        if (!target?.ChildrenLoaded ?? false) target = null;
 
         try
         {
@@ -346,6 +345,11 @@ public class FilesViewModel : BusyViewModel
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
         if (name.Length == 0) { Status = Strings.Files_EnterDirName; return; }
+        if (name.Contains('/') || name.Contains('\\') || name is "." or "..")
+        {
+            SetErrorFormat(Strings.Files_CreateFailedFormat, name);
+            return;
+        }
 
         var parent = ParentNodeForCreate();
         var target = JoinPath(parent?.FullPath ?? _appliedRoot, name);
@@ -554,10 +558,17 @@ public class FilesViewModel : BusyViewModel
 
     private void OpenLocalFolder()
     {
-        var dir = LocalDir.Trim();
-        if (dir.Length == 0 || File.Exists(dir)) dir = _localDir;
-        Directory.CreateDirectory(dir);
-        Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        try
+        {
+            var dir = LocalDir.Trim();
+            if (dir.Length == 0 || File.Exists(dir)) dir = _localDir;
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_OpenFailedFormat, ex.Message);
+        }
     }
 
     /// <summary>复制选中节点的完整设备路径（右键菜单）。</summary>

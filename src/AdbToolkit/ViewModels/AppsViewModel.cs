@@ -382,12 +382,19 @@ public partial class AppsViewModel : BusyViewModel
         var app = SelectedApp;
         var serial = DeviceStore.SelectedSerial;
         if (app is null || serial is null) { Status = Strings.Apps_SelectAppFirst; return; }
-        var r = await AppSession.Adb.RunShellAsync(
-            $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d \"package:{app.Package}\"", serial);
-        if (r.Success && !r.Combined.Contains("Error", StringComparison.OrdinalIgnoreCase))
-            SetStatus(string.Format(Strings.Apps_SystemDetailOpenedFormat, app.Package), StatusKind.Success);
-        else
-            SetErrorFormat(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+        try
+        {
+            var r = await AppSession.Adb.RunShellAsync(
+                $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d {AdbService.ShellArg($"package:{app.Package}")}", serial);
+            if (r.Success && !r.Combined.Contains("Error", StringComparison.OrdinalIgnoreCase))
+                SetStatus(string.Format(Strings.Apps_SystemDetailOpenedFormat, app.Package), StatusKind.Success);
+            else
+                SetErrorFormat(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_OpenFailedFormat, ex.Message);
+        }
     }
 
     /// <summary>弹出应用详情窗口（应用名/版本/时间/权限/页面/服务/广播）。</summary>

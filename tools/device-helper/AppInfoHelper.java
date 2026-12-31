@@ -7,6 +7,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Looper;
+import android.os.Process;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -14,6 +15,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 设备端应用信息 helper：由 PC 端 push 到 /data/local/tmp，经 app_process 以 shell 身份运行。
@@ -33,7 +35,7 @@ public final class AppInfoHelper {
     /** PC 端据此定位 JSON 行，跳过运行时可能混入 stdout 的告警。 */
     static final String SENTINEL = "#ADBForge-AppInfo/1";
 
-    /** 进程没有真正的 Application，补的 ApplicationInfo 只要求包名与 shell 的 uid 对应。 */
+    /** 进程没有真正的 Application，补的 ApplicationInfo 要求包名与 shell 的 uid 对应。 */
     private static final String SHELL_PACKAGE = "com.android.shell";
 
     private static Context sContext;
@@ -86,7 +88,13 @@ public final class AppInfoHelper {
             }
             Class<?> at = Class.forName("android.app.ActivityThread");
             sActivityThread = at.getMethod("systemMain").invoke(null);
+            if (sActivityThread == null) {
+                throw new IllegalStateException("ActivityThread.systemMain() returned null");
+            }
             sContext = (Context) at.getMethod("getSystemContext").invoke(sActivityThread);
+            if (sContext == null) {
+                throw new IllegalStateException("ActivityThread.getSystemContext() returned null");
+            }
         }
         if (repair) {
             repairActivityThread();
@@ -103,6 +111,7 @@ public final class AppInfoHelper {
      * PackageManager 调用会 NPE。首次调用失败后补上再重试；字段在某些版本不存在则跳过。
      */
     private static void repairActivityThread() {
+        if (sActivityThread == null) return;
         Class<?> at = sActivityThread.getClass();
         try {
             // Android 12/13：ContextImpl 取 Application 的 Context 用的是这个静态字段
@@ -114,7 +123,7 @@ public final class AppInfoHelper {
                 }
             }
         } catch (Throwable ignored) {
-            // 版本差异，忽略
+            // 版本差异或 Hidden API 限制，忽略
         }
         try {
             // 各版本通用：getOpPackageName() 读 mBoundApplication.appInfo
@@ -131,10 +140,12 @@ public final class AppInfoHelper {
             if (appInfoField.get(bound) == null) {
                 ApplicationInfo info = new ApplicationInfo();
                 info.packageName = SHELL_PACKAGE;
+                // Android 12+ AppOps/AttributionSource 会校验包名与当前进程 UID 一致性
+                info.uid = Process.myUid();
                 appInfoField.set(bound, info);
             }
         } catch (Throwable ignored) {
-            // 版本差异，忽略
+            // 版本差异或 Hidden API 限制，忽略
         }
     }
 
@@ -160,35 +171,73 @@ public final class AppInfoHelper {
         return arr;
     }
 
+    /**
+     * 分批查询 PackageInfo，避免大型应用（微信/GMS 等）单次 IPC 超过 Android Binder 1MB 上限触发 TransactionTooLargeException。
+     */
     private static JSONObject detail(PackageManager pm, String pkg) throws Exception {
-        PackageInfo pi = pm.getPackageInfo(pkg,
-                PackageManager.GET_ACTIVITIES | PackageManager.GET_RECEIVERS
-                        | PackageManager.GET_SERVICES | PackageManager.GET_PROVIDERS
-                        | PackageManager.GET_PERMISSIONS);
-        ApplicationInfo ai = pi.applicationInfo;
+        PackageInfo base = pm.getPackageInfo(pkg, 0);
+        ApplicationInfo ai = base.applicationInfo;
 
-        String installer = pm.getInstallerPackageName(pkg);
+        String installer = null;
+        try {
+            installer = pm.getInstallerPackageName(pkg);
+        } catch (Throwable ignored) {
+            // 部分 ROM 或 API 30+ 权限限制下忽略安装来源失败
+        }
+
+        PackageInfo permInfo = safeGetPackageInfo(pm, pkg, PackageManager.GET_PERMISSIONS);
+        PackageInfo actInfo = safeGetPackageInfo(pm, pkg, PackageManager.GET_ACTIVITIES);
+        PackageInfo svcInfo = safeGetPackageInfo(pm, pkg, PackageManager.GET_SERVICES);
+        PackageInfo rcvInfo = safeGetPackageInfo(pm, pkg, PackageManager.GET_RECEIVERS);
+        PackageInfo prvInfo = safeGetPackageInfo(pm, pkg, PackageManager.GET_PROVIDERS);
+
+        long apkSize = computeApkSize(ai);
 
         return new JSONObject()
-                .put("package", pi.packageName)
-                .put("label", labelOf(ai, pm))
-                .put("sourceDir", ai.sourceDir == null ? "" : ai.sourceDir)
-                .put("system", (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0)
-                .put("versionName", pi.versionName == null ? "" : pi.versionName)
+                .put("package", base.packageName)
+                .put("label", ai != null ? labelOf(ai, pm) : base.packageName)
+                .put("sourceDir", ai == null || ai.sourceDir == null ? "" : ai.sourceDir)
+                .put("system", ai != null && (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0)
+                .put("versionName", base.versionName == null ? "" : base.versionName)
                 .put("versionCode", Build.VERSION.SDK_INT >= 28
-                        ? pi.getLongVersionCode() : (long) pi.versionCode)
-                .put("minSdk", Build.VERSION.SDK_INT >= 24 ? ai.minSdkVersion : -1)
-                .put("targetSdk", Build.VERSION.SDK_INT >= 23 ? ai.targetSdkVersion : -1)
-                .put("apkSize", ai.sourceDir == null ? 0 : new File(ai.sourceDir).length())
-                .put("firstInstallTime", pi.firstInstallTime)
-                .put("lastUpdateTime", pi.lastUpdateTime)
+                        ? base.getLongVersionCode() : (long) base.versionCode)
+                .put("minSdk", ai != null && Build.VERSION.SDK_INT >= 24 ? ai.minSdkVersion : -1)
+                .put("targetSdk", ai != null && Build.VERSION.SDK_INT >= 23 ? ai.targetSdkVersion : -1)
+                .put("apkSize", apkSize)
+                .put("firstInstallTime", base.firstInstallTime)
+                .put("lastUpdateTime", base.lastUpdateTime)
                 .put("installer", installer == null ? JSONObject.NULL : installer)
-                .put("flags", ai.flags)
-                .put("permissions", strings(pi.requestedPermissions))
-                .put("activities", components(pi.activities))
-                .put("services", components(pi.services))
-                .put("receivers", components(pi.receivers))
-                .put("providers", components(pi.providers));
+                .put("flags", ai != null ? ai.flags : 0)
+                .put("permissions", strings(permInfo != null ? permInfo.requestedPermissions : null))
+                .put("activities", components(actInfo != null ? actInfo.activities : null))
+                .put("services", components(svcInfo != null ? svcInfo.services : null))
+                .put("receivers", components(rcvInfo != null ? rcvInfo.receivers : null))
+                .put("providers", components(prvInfo != null ? prvInfo.providers : null));
+    }
+
+    private static PackageInfo safeGetPackageInfo(PackageManager pm, String pkg, int flag) {
+        try {
+            return pm.getPackageInfo(pkg, flag);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 累加 base APK 与所有 Split APK 的文件大小。 */
+    private static long computeApkSize(ApplicationInfo ai) {
+        if (ai == null) return 0;
+        long total = 0;
+        if (ai.sourceDir != null) {
+            total += new File(ai.sourceDir).length();
+        }
+        if (Build.VERSION.SDK_INT >= 21 && ai.splitSourceDirs != null) {
+            for (String split : ai.splitSourceDirs) {
+                if (split != null) {
+                    total += new File(split).length();
+                }
+            }
+        }
+        return total;
     }
 
     /** 按系统当前语言解析应用名；单个应用的资源损坏不应拖垮整张列表。 */
@@ -225,7 +274,7 @@ public final class AppInfoHelper {
 
     /** 用原始字节写出，避开 stdout 的字符集与换行转换。 */
     private static void emit(String text) throws Exception {
-        System.out.write(text.getBytes("UTF-8"));
+        System.out.write(text.getBytes(StandardCharsets.UTF_8));
         System.out.flush();
     }
 }

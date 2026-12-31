@@ -33,7 +33,7 @@
 
                 <TextBlock Text="{x:Static res:Strings.Apps_Search}" VerticalAlignment="Center"
                            Margin="16,0,6,0" FontSize="12"
-                           Foreground="{StaticResource Text.Secondary}"/>
+                           Foreground="{DynamicResource Text.Secondary}"/>
                 <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                          Width="200" MinWidth="140" ToolTip="{x:Static res:Strings.Apps_SearchTooltip}"/>
             </WrapPanel>

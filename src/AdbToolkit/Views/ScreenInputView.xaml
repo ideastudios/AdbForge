@@ -27,25 +27,25 @@
                                 Command="{Binding OpenFolderCommand}"/>
                         <TextBlock Text="{Binding ShotFolder}" VerticalAlignment="Center"
                                    Margin="16,0,0,0" FontSize="11" FontFamily="Consolas"
-                                   Foreground="{StaticResource Text.Secondary}"/>
+                                   Foreground="{DynamicResource Text.Secondary}"/>
                     </StackPanel>
 
-                    <Separator Background="{StaticResource Divider}" Margin="0,12"/>
+                    <Separator Background="{DynamicResource Divider}" Margin="0,12"/>
                     <WrapPanel VerticalAlignment="Center">
                         <TextBlock Text="{x:Static res:Strings.Screen_Bitrate}" VerticalAlignment="Center" FontSize="12"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="0,0,6,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,0,6,0"/>
                         <ComboBox ItemsSource="{Binding Bitrates}" SelectedItem="{Binding SelectedBitrate}" Width="60"/>
                         <TextBlock Text="{x:Static res:Strings.Screen_TimeLimit}" VerticalAlignment="Center" FontSize="12"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="12,0,6,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="12,0,6,0"/>
                         <TextBox Text="{Binding TimeLimit}" Width="50"/>
                         <TextBlock Text="{x:Static res:Strings.Screen_Resolution}" VerticalAlignment="Center" FontSize="12"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="12,0,6,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="12,0,6,0"/>
                         <ComboBox ItemsSource="{Binding Sizes}" SelectedItem="{Binding SelectedSize}" Width="110"/>
                         <Button Content="{x:Static res:Strings.Screen_RecordStart}" Margin="12,0,0,0" Command="{Binding RecordStartCommand}"/>
                         <Button Content="{x:Static res:Strings.Screen_RecordStop}" Style="{StaticResource BtnAccent}" Margin="8,0,0,0"
                                 Command="{Binding RecordStopCommand}"/>
                         <TextBlock Text="{x:Static res:Strings.Screen_RecordLimitHint}" FontSize="10.5" VerticalAlignment="Center"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="10,0,0,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="10,0,0,0"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -76,7 +76,7 @@
             <Border Style="{StaticResource Card}" Padding="16" Margin="0,12,0,0">
                 <StackPanel>
                     <TextBlock Text="{x:Static res:Strings.Screen_KeyboardForwardTitle}" Style="{StaticResource CardTitle}"/>
-                    <TextBlock FontSize="11.5" Foreground="{StaticResource Text.Secondary}"
+                    <TextBlock FontSize="11.5" Foreground="{DynamicResource Text.Secondary}"
                                TextWrapping="Wrap" Margin="0,0,0,10" LineHeight="18"
                                Text="{x:Static res:Strings.Screen_KeyboardForwardHelp}"/>
                     <Button Content="{x:Static res:Strings.Screen_OpenKeyboardWindow}" Style="{StaticResource BtnAccent}"
@@ -102,7 +102,7 @@
                             <Button Content="{x:Static res:Strings.Screen_EnterKey}" Margin="8,0,0,0"
                                     Command="{Binding QuickKeyCommand}" CommandParameter="input keyevent 66"/>
                         </StackPanel>
-                        <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                        <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                    Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="{x:Static res:Strings.Screen_TextInjectHelp}"/>
                     </StackPanel>
@@ -148,7 +148,7 @@
                         <Button Content="{x:Static res:Strings.Screen_UiDumpButton}" Style="{StaticResource BtnAccent}"
                                 HorizontalAlignment="Left"
                                 Command="{Binding UiDumpCommand}"/>
-                        <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                        <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                    Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="{x:Static res:Strings.Screen_UiDumpHelp}"/>
                     </StackPanel>

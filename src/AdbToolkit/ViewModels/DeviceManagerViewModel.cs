@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using AdbToolkit.Models;
 using AdbToolkit.Resources;
 using AdbToolkit.Services;
+using AdbToolkit.Views;
 
 namespace AdbToolkit.ViewModels;
 
@@ -73,6 +74,17 @@ public class DeviceManagerViewModel : ObservableObject
         RebootCommand = new RelayCommand(async () => await RunBusyAsync(() => RebootAsync("")));
         RecoveryCommand = new RelayCommand(async () => await RunBusyAsync(() => RebootAsync("recovery")));
         BootloaderCommand = new RelayCommand(async () => await RunBusyAsync(() => RebootAsync("bootloader")));
+
+        _selectedDevice = DeviceStore.Selected;
+        DeviceStore.SelectionChanged += (_, _) =>
+        {
+            var current = DeviceStore.Selected;
+            if (!ReferenceEquals(_selectedDevice, current))
+            {
+                _selectedDevice = current;
+                OnPropertyChanged(nameof(SelectedDevice));
+            }
+        };
     }
 
     public RelayCommand PairCommand { get; }
@@ -104,7 +116,7 @@ public class DeviceManagerViewModel : ObservableObject
             return;
         }
 
-        var r = await AppSession.Adb.RunAsync($"connect {target}");
+        var r = await AppSession.Adb.RunArgsAsync(["connect", target]);
         ResultText = string.Format(Strings.DevMgr_ConnectResultFormat, r.Combined.Trim());
     }
 
@@ -120,7 +132,7 @@ public class DeviceManagerViewModel : ObservableObject
         }
 
         ResultText = "";
-        var pair = await AppSession.Adb.RunAsync($"pair {target} {code}");
+        var pair = await AppSession.Adb.RunArgsAsync(["pair", target, code]);
         ResultText = string.Format(Strings.DevMgr_PairResultFormat, pair.Combined.Trim());
         // 配对成功时提示下一步
         if (pair.Combined.Contains("ok", StringComparison.OrdinalIgnoreCase))
@@ -131,8 +143,8 @@ public class DeviceManagerViewModel : ObservableObject
     {
         var target = ConnectTarget.Trim();
         var r = target.Length == 0
-            ? await AppSession.Adb.RunAsync("disconnect")
-            : await AppSession.Adb.RunAsync($"disconnect {target}");
+            ? await AppSession.Adb.RunArgsAsync(["disconnect"])
+            : await AppSession.Adb.RunArgsAsync(["disconnect", target]);
         ResultText = string.Format(Strings.DevMgr_DisconnectResultFormat, r.Combined.Trim());
     }
 
@@ -146,7 +158,19 @@ public class DeviceManagerViewModel : ObservableObject
         }
 
         var label = mode.Length == 0 ? Strings.DevMgr_RebootModeSystem : mode;
-        var r = await AppSession.Adb.RunAsync($"reboot {mode}".Trim(), serial);
+        var confirm = ConfirmWindow.Show(
+            label,
+            $"{serial} -> {label}",
+            label,
+            danger: mode.Length > 0);
+        if (confirm is not { Ok: true })
+        {
+            ResultText = Strings.Common_Cancelled;
+            return;
+        }
+
+        var args = mode.Length == 0 ? new[] { "reboot" } : new[] { "reboot", mode };
+        var r = await AppSession.Adb.RunArgsAsync(args, serial);
         ResultText = r.Success
             ? string.Format(Strings.DevMgr_RebootSentFormat, label)
             : r.Combined.Trim();

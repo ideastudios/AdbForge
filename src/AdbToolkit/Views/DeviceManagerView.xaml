@@ -19,7 +19,7 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{x:Static res:Strings.DevMgr_DeviceList}" Style="{StaticResource CardTitle}"/>
                 <TextBlock DockPanel.Dock="Bottom" FontSize="11"
-                           Foreground="{StaticResource Text.Secondary}"
+                           Foreground="{DynamicResource Text.Secondary}"
                            Margin="0,8,0,0"
                            Text="{x:Static res:Strings.DevMgr_DeviceListHint}"/>
                 <ListBox ItemsSource="{Binding Devices}"
@@ -40,10 +40,10 @@
                                              VerticalAlignment="Center" Margin="0,0,10,0">
                                         <Ellipse.Style>
                                             <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="{StaticResource Status.Error}"/>
+                                                <Setter Property="Fill" Value="{DynamicResource Status.Error}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding State}" Value="Device">
-                                                        <Setter Property="Fill" Value="{StaticResource Status.OK}"/>
+                                                        <Setter Property="Fill" Value="{DynamicResource Status.OK}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -54,12 +54,12 @@
                                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
                                         <TextBlock Text="{Binding Serial}" FontSize="11"
                                                    FontFamily="Consolas"
-                                                   Foreground="{StaticResource Text.Secondary}"/>
+                                                   Foreground="{DynamicResource Text.Secondary}"/>
                                     </StackPanel>
 
                                     <TextBlock Grid.Column="2" Text="{Binding StateText}"
                                                VerticalAlignment="Center" FontSize="11.5"
-                                               Foreground="{StaticResource Text.Secondary}"/>
+                                               Foreground="{DynamicResource Text.Secondary}"/>
                                 </Grid>
                             </Border>
                         </DataTemplate>
@@ -76,7 +76,7 @@
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text="{x:Static res:Strings.DevMgr_RefreshEvery2s}" FontSize="10.5"
                                    VerticalAlignment="Center"
-                                   Foreground="{StaticResource Text.Secondary}"/>
+                                   Foreground="{DynamicResource Text.Secondary}"/>
                         <TextBlock Text="{x:Static res:Strings.DevMgr_FgWindowsTitle}" Style="{StaticResource CardTitle}"/>
                     </DockPanel>
 
@@ -88,7 +88,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Static res:Strings.DevMgr_Package}" FontSize="11.5" VerticalAlignment="Center"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="0,0,10,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,0,10,0"/>
                         <TextBlock Grid.Column="1" FontFamily="Consolas" FontSize="12.5"
                                    VerticalAlignment="Center"
                                    Text="{Binding DataContext.ForegroundPackage,
@@ -109,9 +109,9 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Static res:Strings.DevMgr_Page}" FontSize="11.5" VerticalAlignment="Center"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="0,0,10,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,0,10,0"/>
                         <TextBlock Grid.Column="1" FontFamily="Consolas" FontSize="12.5"
-                                   Foreground="{StaticResource Accent}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Accent}" VerticalAlignment="Center"
                                    Text="{Binding DataContext.ForegroundComponent,
                                        RelativeSource={RelativeSource AncestorType=Window}}"
                                    TextTrimming="CharacterEllipsis"
@@ -129,11 +129,11 @@
                         <TextBlock Text="{Binding DataContext.ForegroundSource,
                                     RelativeSource={RelativeSource AncestorType=Window}}"
                                    VerticalAlignment="Center" Margin="10,0,0,0" FontSize="10.5"
-                                   Foreground="{StaticResource Text.Secondary}"
+                                   Foreground="{DynamicResource Text.Secondary}"
                                    ToolTip="{x:Static res:Strings.DevMgr_SourceTooltip}"/>
                     </StackPanel>
 
-                    <Separator Background="{StaticResource Divider}" Margin="0,10"/>
+                    <Separator Background="{DynamicResource Divider}" Margin="0,10"/>
 
                     <!-- 所有可见窗口 -->
                     <TextBlock Text="{x:Static res:Strings.DevMgr_AllWindows}" FontSize="12" FontWeight="SemiBold"
@@ -166,15 +166,15 @@
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Text" Value="{x:Static res:Strings.DevMgr_TagApp}"/>
-                                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsSystem}" Value="True">
                                                         <Setter Property="Text" Value="{x:Static res:Strings.DevMgr_TagSystem}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource Text.Secondary}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsForeground}" Value="True">
                                                         <Setter Property="Text" Value="{x:Static res:Strings.DevMgr_TagForeground}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                                                         <Setter Property="FontWeight" Value="Bold"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -195,15 +195,15 @@
                 <StackPanel>
                     <TextBlock Text="{x:Static res:Strings.DevMgr_WirelessTitle}" Style="{StaticResource CardTitle}"/>
                     <TextBlock Text="{x:Static res:Strings.DevMgr_ConnectAddr}" FontSize="11.5"
-                               Foreground="{StaticResource Text.Secondary}" Margin="0,0,0,4"/>
+                               Foreground="{DynamicResource Text.Secondary}" Margin="0,0,0,4"/>
                     <TextBox Text="{Binding ConnectTarget, UpdateSourceTrigger=PropertyChanged}"
                              FontFamily="Consolas"/>
                     <TextBlock Text="{x:Static res:Strings.DevMgr_PairTarget}" FontSize="11.5"
-                               Foreground="{StaticResource Text.Secondary}" Margin="0,8,0,4"/>
+                               Foreground="{DynamicResource Text.Secondary}" Margin="0,8,0,4"/>
                     <TextBox Text="{Binding PairTarget, UpdateSourceTrigger=PropertyChanged}"
                              FontFamily="Consolas"/>
                     <TextBlock Text="{x:Static res:Strings.DevMgr_PairCode}" FontSize="11.5"
-                               Foreground="{StaticResource Text.Secondary}" Margin="0,8,0,4"/>
+                               Foreground="{DynamicResource Text.Secondary}" Margin="0,8,0,4"/>
                     <TextBox Text="{Binding PairCode, UpdateSourceTrigger=PropertyChanged}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button Content="{x:Static res:Strings.DevMgr_Connect}" Style="{StaticResource BtnAccent}"
@@ -213,7 +213,7 @@
                         <Button Content="{x:Static res:Strings.DevMgr_Disconnect}" Margin="8,0,0,0"
                                 Command="{Binding DisconnectCommand}"/>
                     </StackPanel>
-                    <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                    <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                Margin="0,10,0,0" TextWrapping="Wrap"
                                Text="{x:Static res:Strings.DevMgr_WirelessHint}"/>
                 </StackPanel>

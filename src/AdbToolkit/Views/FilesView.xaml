@@ -35,14 +35,14 @@
                 <!-- 常用根目录 -->
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <TextBlock Text="{x:Static res:Strings.Files_QuickRoots}" VerticalAlignment="Center" FontSize="11.5"
-                               Foreground="{StaticResource Text.Secondary}" Margin="0,0,4,0"/>
+                               Foreground="{DynamicResource Text.Secondary}" Margin="0,0,4,0"/>
                     <Button Content="/" Style="{StaticResource BtnTool}" Click="RootRoot_Click"/>
                     <Button Content="/sdcard" Style="{StaticResource BtnTool}" Margin="6,0,0,0" Click="RootSdcard_Click"/>
                     <Button Content="/data/local/tmp" Style="{StaticResource BtnTool}" Margin="6,0,0,0" Click="RootTmp_Click"/>
                 </WrapPanel>
 
                 <!-- 列头（与 TreeView 各列宽度一一对应） -->
-                <Border DockPanel.Dock="Top" Background="{StaticResource Bg.Sunken}"
+                <Border DockPanel.Dock="Top" Background="{DynamicResource Bg.Sunken}"
                         CornerRadius="4" Padding="6,5" Margin="0,0,0,4">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -53,13 +53,13 @@
                             <ColumnDefinition Width="75"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Files_ColName}" FontSize="11.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource Text.Secondary}"/>
+                                   Foreground="{DynamicResource Text.Secondary}"/>
                         <TextBlock Grid.Column="2" Text="{x:Static res:Strings.Files_ColPerms}" FontSize="11.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="8,0,0,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="8,0,0,0"/>
                         <TextBlock Grid.Column="3" Text="{x:Static res:Strings.Files_ColDate}" FontSize="11.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="8,0,0,0"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="8,0,0,0"/>
                         <TextBlock Grid.Column="4" Text="{x:Static res:Strings.Files_ColSize}" FontSize="11.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource Text.Secondary}" HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource Text.Secondary}" HorizontalAlignment="Right"
                                    Margin="0,0,10,0"/>
                     </Grid>
                 </Border>
@@ -100,14 +100,14 @@
                                                VerticalAlignment="Center" Margin="0,0,6,0">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource Text.Disabled}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Text.Disabled}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsExpandable}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                                                     </DataTrigger>
                                                     <!-- 上次读取失败的目录显示为警示色 -->
                                                     <DataTrigger Binding="{Binding LoadFailed}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Status.Warn}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Status.Warn}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -118,10 +118,10 @@
                                                ToolTip="{Binding FullPath}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource Text.Primary}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Text.Disabled}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Text.Disabled}"/>
                                                         <Setter Property="FontStyle" Value="Italic"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -137,7 +137,7 @@
                     <TextBlock Text="{Binding TreeEmptyHint}" TextWrapping="Wrap"
                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                TextAlignment="Center" Margin="24,0"
-                               Foreground="{StaticResource Text.Secondary}">
+                               Foreground="{DynamicResource Text.Secondary}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                 <Setter Property="Visibility" Value="Visible"/>
@@ -166,7 +166,7 @@
                             <Button Content="{x:Static res:Strings.Files_Push}" Style="{StaticResource BtnAccent}" Margin="8,0,0,0"
                                     Command="{Binding PushCommand}"/>
                         </StackPanel>
-                        <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                        <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                    Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="{x:Static res:Strings.Files_PushHelp}"/>
                     </StackPanel>
@@ -175,11 +175,11 @@
                 <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14">
                     <StackPanel>
                         <TextBlock Text="{x:Static res:Strings.Files_PullTitle}" Style="{StaticResource CardTitle}"/>
-                        <TextBlock FontSize="11.5" Foreground="{StaticResource Text.Secondary}"
+                        <TextBlock FontSize="11.5" Foreground="{DynamicResource Text.Secondary}"
                                    TextWrapping="Wrap"
                                    Text="{x:Static res:Strings.Files_PullTargetHint}"/>
                         <TextBlock Text="{x:Static res:Strings.Files_LocalDirLabel}" FontSize="11.5" Margin="0,8,0,4"
-                                   Foreground="{StaticResource Text.Secondary}"/>
+                                   Foreground="{DynamicResource Text.Secondary}"/>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="{x:Static res:Strings.Files_Browse}" Margin="8,0,0,0"
                                     Style="{StaticResource BtnTool}" Command="{Binding BrowseLocalDirCommand}"/>
@@ -204,7 +204,7 @@
                             <TextBox Text="{Binding NewDirName, UpdateSourceTrigger=PropertyChanged}"
                                      VerticalContentAlignment="Center"/>
                         </DockPanel>
-                        <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                        <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                    Margin="0,6,0,0" TextWrapping="Wrap"
                                    Text="{x:Static res:Strings.Files_CreateDirHelp}"/>
                         <Button Content="{x:Static res:Strings.Files_DeleteSelected}" Margin="0,8,0,0"

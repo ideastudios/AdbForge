@@ -225,13 +225,12 @@ public class SettingsViewModel : BusyViewModel
         }
 
         Status = Strings.Settings_CheckingUpdate;
-        var result = await UpdateService.CheckAsync(url);
+        var result = await UpdateService.CheckAsync(url, ct);
         Status = result.Message;
         if (result.HasNewVersion && !string.IsNullOrEmpty(result.DownloadUrl))
         {
-            var open = MessageBox.Show(Strings.Settings_OpenDownloadPrompt, Strings.Settings_NewVersionFound,
-                MessageBoxButton.YesNo, MessageBoxImage.Information);
-            if (open == MessageBoxResult.Yes) UpdateService.OpenDownloadUrl(result.DownloadUrl);
+            var open = ConfirmWindow.Show(Strings.Settings_NewVersionFound, Strings.Settings_OpenDownloadPrompt);
+            if (open is { Ok: true }) UpdateService.OpenDownloadUrl(result.DownloadUrl);
         }
     }
 
@@ -240,7 +239,7 @@ public class SettingsViewModel : BusyViewModel
     {
         Status = Strings.Update_GitHubChecking;
         TestResult = "";
-        var result = await UpdateService.CheckGitHubAsync();
+        var result = await UpdateService.CheckGitHubAsync(ct);
         Status = result.Message;
         _releasePageUrl = result.PageUrl;
 
@@ -254,13 +253,13 @@ public class SettingsViewModel : BusyViewModel
         }
 
         var sizeMb = result.AssetSize / 1024.0 / 1024.0;
-        var go = MessageBox.Show(
+        var go = ConfirmWindow.Show(
+            Strings.Settings_NewVersionFound,
             string.Format(Strings.Update_DownloadPromptFormat,
                 result.AssetName, sizeMb.ToString("F1"),
-                string.IsNullOrEmpty(result.Notes) ? "" : "\n" + result.Notes + "\n"),
-            Strings.Settings_NewVersionFound, MessageBoxButton.YesNo, MessageBoxImage.Information);
+                string.IsNullOrEmpty(result.Notes) ? "" : "\n" + result.Notes + "\n"));
 
-        if (go != MessageBoxResult.Yes)
+        if (go is not { Ok: true })
         {
             SetStatus(string.Format(Strings.Update_OpenPageHintFormat, result.PageUrl));
             return;
@@ -271,14 +270,28 @@ public class SettingsViewModel : BusyViewModel
             var lastPct = -1L;
             var dest = await UpdateService.DownloadReleaseAsync(result.AssetUrl, result.AssetName, (read, total) =>
             {
-                var pct = read * 100 / total;
-                if (pct != lastPct)
+                if (total > 0)
                 {
-                    lastPct = pct;
-                    Status = string.Format(Strings.Update_DownloadingFormat,
-                        pct, read / 1024.0 / 1024.0, total / 1024.0 / 1024.0);
+                    var pct = read * 100 / total;
+                    if (pct != lastPct)
+                    {
+                        lastPct = pct;
+                        var msg = string.Format(Strings.Update_DownloadingFormat,
+                            pct, read / 1024.0 / 1024.0, total / 1024.0 / 1024.0);
+                        Application.Current?.Dispatcher.BeginInvoke(() => Status = msg);
+                    }
                 }
-            }, ct);
+                else
+                {
+                    var mb = read / (1024 * 1024);
+                    if (mb != lastPct)
+                    {
+                        lastPct = mb;
+                        var msg = $"{read / 1024.0 / 1024.0:F1} MB";
+                        Application.Current?.Dispatcher.BeginInvoke(() => Status = msg);
+                    }
+                }
+            }, ct, result.ChecksumUrl);
             SetStatus(string.Format(Strings.Update_DownloadedFormat, dest), StatusKind.Success);
             Process.Start("explorer.exe", $"/select,\"{dest}\"");
         }
@@ -356,17 +369,19 @@ public class SettingsViewModel : BusyViewModel
 
     private async Task ClearPcCacheAsync()
     {
-        var confirm = MessageBox.Show(
+        var confirm = ConfirmWindow.Show(
+            Strings.Settings_ClearPcCacheCaption,
             Strings.Settings_ClearPcCacheConfirm,
-            Strings.Settings_ClearPcCacheCaption, MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes) return;
+            Strings.Common_Delete, danger: true);
+        if (confirm is not { Ok: true }) return;
 
         AppMetaCache.ClearAndReset();
 
         var tempDir = AppMetaCache.TempApkDir;
         try
         {
-            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            if (Directory.Exists(tempDir))
+                await Task.Run(() => Directory.Delete(tempDir, true));
         }
         catch (Exception ex)
         {
@@ -387,9 +402,10 @@ public class SettingsViewModel : BusyViewModel
             return;
         }
 
-        // 本工具会在设备端创建这两类文件（后台日志 / 录屏残留），删除前列出让用户确认
+        // 本工具会在设备端创建这些文件（后台日志 / 录屏残留 / 设备端应用信息 helper），删除前列出让用户确认
         var ls = await AppSession.Adb.RunShellAsync(
-            "ls /sdcard/adbtoolkit_logcat.txt /sdcard/adbtoolkit_record.mp4 2>/dev/null", serial);
+            "ls /sdcard/adbtoolkit_logcat.txt /sdcard/adbtoolkit_record.mp4 /data/local/tmp/adbforge-appinfo-*.jar /data/local/tmp/adbforge_bglog.pid 2>/dev/null",
+            serial);
         var names = ls.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(s => s.Trim()).ToList();
         if (names.Count == 0)
@@ -404,11 +420,12 @@ public class SettingsViewModel : BusyViewModel
         if (confirm is not { Ok: true }) { Status = Strings.Common_Cancelled; return; }
 
         var r = await AppSession.Adb.RunShellAsync(
-            "rm -f /sdcard/adbtoolkit_logcat.txt /sdcard/adbtoolkit_record.mp4", serial);
+            "rm -f /sdcard/adbtoolkit_logcat.txt /sdcard/adbtoolkit_record.mp4 /data/local/tmp/adbforge-appinfo-*.jar /data/local/tmp/adbforge_bglog.pid",
+            serial);
         if (AdbService.ShellFailed(r))
             SetFailed(r.Combined.Trim());
         else
-            SetStatus(string.Format(Strings.Settings_CleanedDeviceFilesFormat, string.Join("、", names)),
+            SetStatus(string.Format(Strings.Settings_CleanedDeviceFilesFormat, string.Join(", ", names)),
                 StatusKind.Success);
     }
 }

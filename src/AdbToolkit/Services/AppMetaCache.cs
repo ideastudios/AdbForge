@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text.Json;
 
@@ -14,9 +15,11 @@ public class CachedAppMeta
     public List<string> ManifestPermissions { get; set; } = new();
 }
 
-/// <summary>应用名与组件列表的磁盘缓存（%APPDATA%\AdbToolkit\appmeta.json）。</summary>
+/// <summary>应用名与组件列表的磁盘缓存（%APPDATA%\AdbToolkit\appmeta.json，线程安全 + 原子写入）。</summary>
 public static class AppMetaCache
 {
+    private static readonly object SaveLock = new();
+
     private static string Dir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AdbToolkit");
 
@@ -28,9 +31,9 @@ public static class AppMetaCache
     /// <summary>临时 APK 存放目录（解析应用名时暂存）。</summary>
     public static string TempApkDir => Path.Combine(Path.GetTempPath(), "AdbToolkit");
 
-    public static Dictionary<string, CachedAppMeta> Map { get; } = Load();
+    public static ConcurrentDictionary<string, CachedAppMeta> Map { get; } = Load();
 
-    private static Dictionary<string, CachedAppMeta> Load()
+    private static ConcurrentDictionary<string, CachedAppMeta> Load()
     {
         try
         {
@@ -38,11 +41,14 @@ public static class AppMetaCache
             {
                 var map = JsonSerializer.Deserialize<Dictionary<string, CachedAppMeta>>(
                     File.ReadAllText(FilePath));
-                if (map != null) return map;
+                if (map != null) return new ConcurrentDictionary<string, CachedAppMeta>(map);
             }
         }
-        catch { /* 损坏时重建 */ }
-        return new Dictionary<string, CachedAppMeta>();
+        catch (Exception ex)
+        {
+            LogService.Error("读取应用元数据缓存失败，将重建缓存", ex);
+        }
+        return new ConcurrentDictionary<string, CachedAppMeta>();
     }
 
     public static CachedAppMeta? Get(string package) =>
@@ -56,7 +62,10 @@ public static class AppMetaCache
         Map.Clear();
         try
         {
-            if (File.Exists(FilePath)) File.Delete(FilePath);
+            lock (SaveLock)
+            {
+                if (File.Exists(FilePath)) File.Delete(FilePath);
+            }
         }
         catch { /* 删除失败下次覆盖 */ }
     }
@@ -65,10 +74,19 @@ public static class AppMetaCache
     {
         try
         {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(Map,
-                new JsonSerializerOptions { WriteIndented = false }));
+            lock (SaveLock)
+            {
+                Directory.CreateDirectory(Dir);
+                var snapshot = new Dictionary<string, CachedAppMeta>(Map);
+                var tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(snapshot,
+                    new JsonSerializerOptions { WriteIndented = false }));
+                File.Move(tmp, FilePath, overwrite: true);
+            }
         }
-        catch { /* 写入失败不影响功能 */ }
+        catch (Exception ex)
+        {
+            LogService.Error("保存应用元数据缓存失败", ex);
+        }
     }
 }

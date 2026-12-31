@@ -1,5 +1,5 @@
+using System.Collections.Concurrent;
 using System.IO;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AdbToolkit.Models;
@@ -61,23 +61,29 @@ public sealed record DeviceAppDetail
 public static partial class DeviceAppHelper
 {
     /// <summary>设备上的 jar 路径。helper 内容变更时递增版本号，设备上的旧文件自然失效。</summary>
-    public const string DeviceJar = "/data/local/tmp/adbforge-appinfo-v1.jar";
+    public const string DeviceJar = "/data/local/tmp/adbforge-appinfo-v2.jar";
 
     private const string MainClass = "com.adbforge.helper.AppInfoHelper";
 
     /// <summary>helper 输出的首行哨兵，其后一行是 JSON。</summary>
-    private const string Sentinel = "#ADBForge-AppInfo/1";
+    internal const string Sentinel = "#ADBForge-AppInfo/1";
 
     private const string JarResourceSuffix = "appinfo-helper.jar";
 
     private static readonly TimeSpan InvokeTimeout = TimeSpan.FromSeconds(30);
 
-    private static readonly SemaphoreSlim PushLock = new(1, 1);
+    private static readonly object LocalJarLock = new();
+    private static bool _localJarWritten;
+
+    /// <summary>按设备 serial 隔离推送锁，避免多设备并发互相阻塞。</summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> DeviceLocks = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>本次运行里已经 push 成功的设备，避免每次调用都重推。</summary>
-    private static readonly HashSet<string> PushedTo = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, byte> PushedTo = new(StringComparer.OrdinalIgnoreCase);
 
-    private static string LocalJarPath => Path.Combine(AppMetaCache.TempApkDir, Path.GetFileName(DeviceJar));
+    private static string LocalJarPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AdbToolkit", "helper", Path.GetFileName(DeviceJar));
 
     /// <summary>应用列表（含应用名）；includeSystem=true 时系统应用与第三方应用一起返回。失败返回 null。</summary>
     public static async Task<List<AppInfo>?> ListAppsAsync(string serial, bool includeSystem,
@@ -91,6 +97,7 @@ public static partial class DeviceAppHelper
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
         {
+            LogService.Warn($"DeviceAppHelper ParseList failed: {ex.Message}");
             return null;
         }
     }
@@ -110,6 +117,7 @@ public static partial class DeviceAppHelper
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
         {
+            LogService.Warn($"DeviceAppHelper ParseDetail failed for {package}: {ex.Message}");
             return null;
         }
     }
@@ -123,8 +131,8 @@ public static partial class DeviceAppHelper
         for (var attempt = 0; attempt < 2; attempt++)
         {
             if (!await EnsurePushedAsync(serial, force: attempt > 0, ct)) return null;
-            var output = await RunOnceAsync(serial, arguments, ct);
-            if (ExtractJson(output) is { } json) return json;
+            var stdout = await RunOnceAsync(serial, arguments, ct);
+            if (ExtractJson(stdout) is { } json) return json;
         }
         return null;
     }
@@ -137,54 +145,79 @@ public static partial class DeviceAppHelper
         {
             var r = await AppSession.Adb.RunShellAsync(
                 $"CLASSPATH={DeviceJar} app_process /system/bin {MainClass} {arguments}", serial, timeout.Token);
-            return r.Combined;
+            if (!string.IsNullOrWhiteSpace(r.StdErr))
+                LogService.Warn($"DeviceAppHelper stderr ({serial} / {arguments}): {r.StdErr.Trim()}");
+            // 仅从 stdout 提取 JSON，避免 ART/Binder stderr 告警混入破坏协议
+            return r.StdOut;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            LogService.Warn($"DeviceAppHelper timed out ({serial} / {arguments})");
             return ""; // 超时：按 helper 不可用处理
         }
     }
 
     private static async Task<bool> EnsurePushedAsync(string serial, bool force, CancellationToken ct)
     {
-        await PushLock.WaitAsync(ct);
+        var sem = DeviceLocks.GetOrAdd(serial, _ => new SemaphoreSlim(1, 1));
+        await sem.WaitAsync(ct);
         try
         {
-            if (!force && PushedTo.Contains(serial)) return true;
+            if (!force && PushedTo.ContainsKey(serial)) return true;
 
-            WriteLocalJar();
+            EnsureLocalJar();
             var push = await AppSession.Adb.PushAsync(serial, LocalJarPath, DeviceJar, ct);
-            if (!push.Success) return false;
+            if (!push.Success)
+            {
+                LogService.Warn($"DeviceAppHelper push failed ({serial}): {push.Combined.Trim()}");
+                return false;
+            }
 
-            PushedTo.Add(serial);
+            PushedTo[serial] = 1;
             return true;
         }
-        catch (Exception)
+        catch (OperationCanceledException)
         {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"DeviceAppHelper EnsurePushedAsync failed ({serial})", ex);
             return false;
         }
         finally
         {
-            PushLock.Release();
+            sem.Release();
         }
     }
 
-    /// <summary>把内置的 jar 解到临时目录（每次重写，避免用到旧版本的残留文件）。</summary>
-    private static void WriteLocalJar()
+    /// <summary>把内置的 jar 原子释放到本地应用数据目录（进程内仅写一次，避免多设备并发覆写冲突）。</summary>
+    private static void EnsureLocalJar()
     {
-        var assembly = typeof(DeviceAppHelper).Assembly;
-        var name = Array.Find(assembly.GetManifestResourceNames(),
-            n => n.EndsWith(JarResourceSuffix, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException($"Embedded resource '{JarResourceSuffix}' not found.");
+        lock (LocalJarLock)
+        {
+            if (_localJarWritten && File.Exists(LocalJarPath)) return;
 
-        Directory.CreateDirectory(AppMetaCache.TempApkDir);
-        using var src = assembly.GetManifestResourceStream(name)!;
-        using var dst = File.Create(LocalJarPath);
-        src.CopyTo(dst);
+            var assembly = typeof(DeviceAppHelper).Assembly;
+            var name = Array.Find(assembly.GetManifestResourceNames(),
+                n => n.EndsWith(JarResourceSuffix, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException($"Embedded resource '{JarResourceSuffix}' not found.");
+
+            var dir = Path.GetDirectoryName(LocalJarPath)!;
+            Directory.CreateDirectory(dir);
+            var tmp = LocalJarPath + $".{Environment.ProcessId}.tmp";
+            using (var src = assembly.GetManifestResourceStream(name)!)
+            using (var dst = File.Create(tmp))
+            {
+                src.CopyTo(dst);
+            }
+            File.Move(tmp, LocalJarPath, overwrite: true);
+            _localJarWritten = true;
+        }
     }
 
     /// <summary>取哨兵之后的那一行 JSON；adb 在 TTY 模式下会把换行变成 CRLF，一并处理。</summary>
-    private static string? ExtractJson(string output)
+    internal static string? ExtractJson(string output)
     {
         var idx = output.IndexOf(Sentinel, StringComparison.Ordinal);
         if (idx < 0) return null;
@@ -200,7 +233,7 @@ public static partial class DeviceAppHelper
 
     // ==================== JSON 解析 ====================
 
-    private static List<AppInfo> ParseList(string json)
+    internal static List<AppInfo> ParseList(string json)
     {
         using var doc = JsonDocument.Parse(json);
         var apps = new List<AppInfo>();
@@ -219,7 +252,7 @@ public static partial class DeviceAppHelper
         return apps.OrderBy(a => a.Package, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private static DeviceAppDetail ParseDetail(string json)
+    internal static DeviceAppDetail ParseDetail(string json)
     {
         using var doc = JsonDocument.Parse(json);
         var el = doc.RootElement.GetProperty("app");
@@ -280,7 +313,7 @@ public static partial class DeviceAppHelper
     }
 
     /// <summary>允许单段包名（系统应用就有叫 android 的）；只放行字母数字下划线和点，拼进 shell 命令是安全的。</summary>
-    private static bool IsPackageName(string package) => PackageNameRegex().IsMatch(package);
+    internal static bool IsPackageName(string package) => PackageNameRegex().IsMatch(package);
 
     [GeneratedRegex(@"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$")]
     private static partial Regex PackageNameRegex();

@@ -26,6 +26,9 @@ public class MainViewModel : ObservableObject
 {
     private readonly DispatcherTimer _pollTimer;
     private bool _refreshing;
+    private bool _hasPolledOnce;
+
+    public void Shutdown() => _pollTimer.Stop();
 
     public MainViewModel()
     {
@@ -50,6 +53,7 @@ public class MainViewModel : ObservableObject
         RefreshDevicesCommand = new RelayCommand(async () => await RefreshDevicesAsync());
         CopyForegroundCommand = new RelayCommand(CopyForeground);
         OpenAppDetailsCommand = new RelayCommand(async () => await OpenAppDetailsAsync());
+        ToggleThemeCommand = new RelayCommand(ToggleTheme);
         CopyTextCommand = new RelayCommand(p =>
         {
             if (p is not string s || s.Length == 0) return;
@@ -140,6 +144,26 @@ public class MainViewModel : ObservableObject
     }
 
     public RelayCommand RefreshDevicesCommand { get; private set; }
+    public RelayCommand ToggleThemeCommand { get; private set; }
+
+    public string VersionText => $"v{UpdateService.CurrentVersion}";
+
+    public string ThemeToggleGlyph =>
+        AppSession.Settings.Theme.Equals(ThemeManager.Dark, StringComparison.OrdinalIgnoreCase)
+            ? "\uE706"  // Sun (switch to light)
+            : "\uE708"; // Moon (switch to dark)
+
+    private void ToggleTheme()
+    {
+        var next = AppSession.Settings.Theme.Equals(ThemeManager.Dark, StringComparison.OrdinalIgnoreCase)
+            ? ThemeManager.Light
+            : ThemeManager.Dark;
+        AppSession.Settings.Theme = next;
+        AppSession.Settings.Save();
+        ThemeManager.Apply(next);
+        OnPropertyChanged(nameof(ThemeToggleGlyph));
+        UpdateStatus();
+    }
 
     // ---------- 前台应用 ----------
 
@@ -178,7 +202,9 @@ public class MainViewModel : ObservableObject
         _fgRefreshing = true;
         try
         {
-            Foreground = await AppSession.Adb.GetForegroundAsync(serial);
+            var fg = await AppSession.Adb.GetForegroundAsync(serial);
+            if (serial == DeviceStore.SelectedSerial)
+                Foreground = fg;
         }
         catch
         {
@@ -217,11 +243,18 @@ public class MainViewModel : ObservableObject
             StatusText = Strings.Main_NoForegroundInfo;
             return;
         }
-        var r = await AppSession.Adb.RunShellAsync(
-            $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d \"package:{pkg}\"", serial);
-        StatusText = r.Success
-            ? string.Format(Strings.Main_OpenedAppDetailsFormat, pkg)
-            : string.Format(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+        try
+        {
+            var r = await AppSession.Adb.RunShellAsync(
+                $"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d {AdbService.ShellArg($"package:{pkg}")}", serial);
+            StatusText = r.Success
+                ? string.Format(Strings.Main_OpenedAppDetailsFormat, pkg)
+                : string.Format(Strings.Common_OpenFailedFormat, r.Combined.Trim());
+        }
+        catch (Exception ex)
+        {
+            StatusText = string.Format(Strings.Common_OpenFailedFormat, ex.Message);
+        }
     }
 
     /// <summary>通用复制命令：CommandParameter 传要复制的文本。</summary>
@@ -248,6 +281,7 @@ public class MainViewModel : ObservableObject
         try
         {
             var windows = await AppSession.Adb.GetVisibleWindowsAsync(serial);
+            if (serial != DeviceStore.SelectedSerial) return;
             foreach (var w in windows)
                 w.IsForeground = Foreground != null && w.Component == Foreground.Component;
 
@@ -272,8 +306,14 @@ public class MainViewModel : ObservableObject
         {
             var devices = await AppSession.Adb.ListDevicesAsync();
 
-            // 无变化时不动 UI，避免选择被重置
-            if (!DevicesChanged(devices)) return;
+            // 无变化时不动 UI，避免选择被重置（但首次探测必须刷新状态栏，否则无设备时会永久卡在"正在检测 adb..."）
+            var firstPoll = !_hasPolledOnce;
+            _hasPolledOnce = true;
+            if (!DevicesChanged(devices))
+            {
+                if (firstPoll) UpdateStatus();
+                return;
+            }
 
             var oldSerial = SelectedDevice?.Serial;
             Devices.Clear();
@@ -284,7 +324,7 @@ public class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            AdbStatusBrush = Brushes.Firebrick;
+            AdbStatusBrush = FindBrush("Status.Error");
             StatusText = ex.Message;
             return;
         }

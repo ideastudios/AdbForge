@@ -1,44 +1,44 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- ===== 深色主题调色板（与 Colors.Light.xaml 键名完全一致） ===== -->
+    <!-- ===== 深色主题调色板（现代深邃 Slate Dark 风格，键名与 Colors.Light.xaml 完全一致） ===== -->
 
     <!-- 背景 -->
-    <SolidColorBrush x:Key="Bg.Window"   Color="#1B1E23"/>
-    <SolidColorBrush x:Key="Bg.Sidebar"  Color="#22252A"/>
-    <SolidColorBrush x:Key="Bg.Card"     Color="#262A30"/>
-    <SolidColorBrush x:Key="Bg.Hover"    Color="#2F343B"/>
-    <SolidColorBrush x:Key="Bg.Active"   Color="#293C52"/>
-    <SolidColorBrush x:Key="Bg.Sunken"   Color="#1F2226"/>
-    <SolidColorBrush x:Key="Bg.Input"    Color="#2B2F36"/>
+    <SolidColorBrush x:Key="Bg.Window"   Color="#13161B"/>
+    <SolidColorBrush x:Key="Bg.Sidebar"  Color="#181C23"/>
+    <SolidColorBrush x:Key="Bg.Card"     Color="#1E232B"/>
+    <SolidColorBrush x:Key="Bg.Hover"    Color="#29303C"/>
+    <SolidColorBrush x:Key="Bg.Active"   Color="#1E3354"/>
+    <SolidColorBrush x:Key="Bg.Sunken"   Color="#151920"/>
+    <SolidColorBrush x:Key="Bg.Input"    Color="#242A34"/>
 
     <!-- 主题色 -->
-    <SolidColorBrush x:Key="Accent"         Color="#409EFF"/>
-    <SolidColorBrush x:Key="Accent.Hover"   Color="#66B1FF"/>
-    <SolidColorBrush x:Key="Accent.Pressed" Color="#2F8BE6"/>
-    <SolidColorBrush x:Key="Accent.Pale"    Color="#294059"/>
+    <SolidColorBrush x:Key="Accent"         Color="#3B82F6"/>
+    <SolidColorBrush x:Key="Accent.Hover"   Color="#60A5FA"/>
+    <SolidColorBrush x:Key="Accent.Pressed" Color="#2563EB"/>
+    <SolidColorBrush x:Key="Accent.Pale"    Color="#1E3A5F"/>
 
     <!-- 文字 -->
-    <SolidColorBrush x:Key="Text.Primary"   Color="#E8EAED"/>
-    <SolidColorBrush x:Key="Text.Secondary" Color="#9AA4B2"/>
-    <SolidColorBrush x:Key="Text.Disabled"  Color="#5F6B7A"/>
+    <SolidColorBrush x:Key="Text.Primary"   Color="#F1F5F9"/>
+    <SolidColorBrush x:Key="Text.Secondary" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="Text.Disabled"  Color="#64748B"/>
 
     <!-- 边框 -->
-    <SolidColorBrush x:Key="Border"  Color="#3A4048"/>
-    <SolidColorBrush x:Key="Divider" Color="#303540"/>
+    <SolidColorBrush x:Key="Border"  Color="#313947"/>
+    <SolidColorBrush x:Key="Divider" Color="#262D38"/>
 
     <!-- 状态色 -->
-    <SolidColorBrush x:Key="Status.OK"    Color="#6BCB7B"/>
-    <SolidColorBrush x:Key="Status.Warn"  Color="#E0A458"/>
-    <SolidColorBrush x:Key="Status.Error" Color="#FF7B72"/>
-    <SolidColorBrush x:Key="Danger.Border" Color="#6E3A3A"/>
+    <SolidColorBrush x:Key="Status.OK"    Color="#4ADE80"/>
+    <SolidColorBrush x:Key="Status.Warn"  Color="#FBBF24"/>
+    <SolidColorBrush x:Key="Status.Error" Color="#F87171"/>
+    <SolidColorBrush x:Key="Danger.Border" Color="#7F1D1D"/>
 
     <!-- Logcat 级别色 -->
-    <SolidColorBrush x:Key="Log.V" Color="#6B7280"/>
-    <SolidColorBrush x:Key="Log.D" Color="#6BCB7B"/>
-    <SolidColorBrush x:Key="Log.I" Color="#5FA8FF"/>
-    <SolidColorBrush x:Key="Log.W" Color="#E0A458"/>
-    <SolidColorBrush x:Key="Log.E" Color="#FF7B72"/>
-    <SolidColorBrush x:Key="Log.F" Color="#C93A3A"/>
+    <SolidColorBrush x:Key="Log.V" Color="#64748B"/>
+    <SolidColorBrush x:Key="Log.D" Color="#4ADE80"/>
+    <SolidColorBrush x:Key="Log.I" Color="#60A5FA"/>
+    <SolidColorBrush x:Key="Log.W" Color="#FBBF24"/>
+    <SolidColorBrush x:Key="Log.E" Color="#F87171"/>
+    <SolidColorBrush x:Key="Log.F" Color="#FCA5A5"/>
 
 </ResourceDictionary>

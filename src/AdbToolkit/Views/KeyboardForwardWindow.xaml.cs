@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
@@ -11,19 +10,27 @@ namespace AdbToolkit.Views;
 
 /// <summary>
 /// 键盘透传窗口：PC 键盘事件 → adb input。
-/// 文本字符走 input text（150ms 批量合并），系统键走 keyevent，
-/// Ctrl/Alt 组合走 keycombination（Android 11+）。
+/// 使用统一保序队列：相邻文本字符合并为 input text（空格转为 %s），系统键走 keyevent，
+/// Ctrl/Alt 组合走 keycombination（Android 11+），保证文本与退格/回车严格按输入顺序送达。
 /// </summary>
 public partial class KeyboardForwardWindow : Window
 {
-    private const int MaxPendingCommands = 40;   // 防止长按堆积导致命令风暴
-    private const int MaxCommandsPerFlush = 6;   // 每个刷新周期最多执行的按键数
+    private const int MaxPendingItems = 60;      // 防止长按堆积导致命令风暴
+    private const int MaxItemsPerFlush = 8;      // 每个刷新周期最多执行的命令数
     private const int MaxTextChunk = 200;        // 单次 input text 的最大字符数
 
-    private readonly StringBuilder _pendingText = new();
-    private readonly Queue<string> _pendingCommands = new();
+    private sealed class PendingItem
+    {
+        public bool IsText { get; init; }
+        public StringBuilder Text { get; } = new();
+        public string Command { get; init; } = "";
+    }
+
+    private readonly LinkedList<PendingItem> _queue = new();
     private readonly object _sync = new();
     private readonly DispatcherTimer _flushTimer;
+    private readonly CancellationTokenSource _closeCts = new();
+    private bool _closed;
     private bool _sending;
     private int _sentCount;
 
@@ -37,7 +44,13 @@ public partial class KeyboardForwardWindow : Window
         _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         _flushTimer.Tick += (_, _) => _ = FlushAsync();
         _flushTimer.Start();
-        Closed += (_, _) => _flushTimer.Stop();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _flushTimer.Stop();
+            try { _closeCts.Cancel(); } catch { }
+            _closeCts.Dispose();
+        };
     }
 
     private string? Serial =>
@@ -101,7 +114,7 @@ public partial class KeyboardForwardWindow : Window
             if (code != null)
             {
                 var meta = (Keyboard.Modifiers & ModifierKeys.Control) != 0 ? 113 : 57;
-                Enqueue($"input keycombination {meta} {code}");
+                EnqueueCommand($"input keycombination {meta} {code}");
                 e.Handled = true;
                 return;
             }
@@ -110,12 +123,10 @@ public partial class KeyboardForwardWindow : Window
         // 系统键 → keyevent；字母/数字/空格不拦截，交给 TextInput 文本通道（保留大小写）
         if (MapSystemKey(key) is int kc)
         {
-            Enqueue($"input keyevent {kc}");
+            EnqueueCommand($"input keyevent {kc}");
             e.Handled = true;
             return;
         }
-
-        // 其余可打印字符键不标记 Handled，交给 TextInput 走文本通道
     }
 
     private void Window_TextInput(object sender, TextCompositionEventArgs e)
@@ -131,7 +142,7 @@ public partial class KeyboardForwardWindow : Window
             // 只收 ASCII 可打印字符；中文等交给剪贴板方案
             if (c is >= (char)0x20 and <= (char)0x7E)
             {
-                lock (_sync) _pendingText.Append(c);
+                EnqueueChar(c);
             }
             else if (c > (char)0x7E)
             {
@@ -140,43 +151,60 @@ public partial class KeyboardForwardWindow : Window
         }
     }
 
-    private void Enqueue(string cmd)
+    private void EnqueueChar(char c)
     {
         lock (_sync)
         {
-            if (_pendingCommands.Count >= MaxPendingCommands) _pendingCommands.Dequeue();
-            _pendingCommands.Enqueue(cmd);
+            if (_queue.Last?.Value is { IsText: true } last && last.Text.Length < MaxTextChunk)
+            {
+                last.Text.Append(c);
+                return;
+            }
+            if (_queue.Count >= MaxPendingItems) _queue.RemoveFirst();
+            var item = new PendingItem { IsText = true };
+            item.Text.Append(c);
+            _queue.AddLast(item);
         }
     }
 
-    /// <summary>批量刷新：文本合并成 input text，按键逐条执行。单飞防止堆积。</summary>
+    private void EnqueueCommand(string cmd)
+    {
+        lock (_sync)
+        {
+            if (_queue.Count >= MaxPendingItems) _queue.RemoveFirst();
+            _queue.AddLast(new PendingItem { IsText = false, Command = cmd });
+        }
+    }
+
+    /// <summary>按入队顺序批量刷新，单飞防止堆积。</summary>
     private async Task FlushAsync()
     {
-        if (_sending) return;
+        if (_sending || _closed) return;
         var serial = Serial;
         if (serial is null) return;
 
-        string text;
-        string[] cmds;
+        var batch = new List<PendingItem>(MaxItemsPerFlush);
         lock (_sync)
         {
-            text = _pendingText.ToString();
-            _pendingText.Clear();
-            var n = Math.Min(_pendingCommands.Count, MaxCommandsPerFlush);
-            cmds = new string[n];
-            for (var i = 0; i < n; i++) cmds[i] = _pendingCommands.Dequeue();
+            while (batch.Count < MaxItemsPerFlush && _queue.First != null)
+            {
+                batch.Add(_queue.First.Value);
+                _queue.RemoveFirst();
+            }
         }
-        if (text.Length == 0 && cmds.Length == 0) return;
+        if (batch.Count == 0) return;
 
         _sending = true;
         try
         {
-            for (var offset = 0; offset < text.Length; offset += MaxTextChunk)
+            foreach (var item in batch)
             {
-                var len = Math.Min(MaxTextChunk, text.Length - offset);
-                await SendAsync(serial, $"input text {QuoteText(text.Substring(offset, len))}");
+                if (_closed) break;
+                var cmd = item.IsText
+                    ? $"input text {FormatInputTextArg(item.Text.ToString())}"
+                    : item.Command;
+                await SendAsync(serial, cmd);
             }
-            foreach (var cmd in cmds) await SendAsync(serial, cmd);
         }
         finally
         {
@@ -188,7 +216,8 @@ public partial class KeyboardForwardWindow : Window
     {
         try
         {
-            var r = await AppSession.Adb.RunShellAsync(shellCmd, serial);
+            var r = await AppSession.Adb.RunShellAsync(shellCmd, serial, _closeCts.Token);
+            if (_closed) return;
             _sentCount++;
             LogList.Items.Insert(0, $"[{_sentCount}] {shellCmd}");
             if (LogList.Items.Count > 100) LogList.Items.RemoveAt(LogList.Items.Count - 1);
@@ -196,30 +225,26 @@ public partial class KeyboardForwardWindow : Window
                 ? string.Format(Strings.Kb_SentFormat, _sentCount, serial)
                 : string.Format(Strings.Common_FailedFormat, r.Combined.Trim());
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            StatusText.Text = string.Format(Strings.Kb_SendFailedFormat, ex.Message);
+            if (!_closed)
+                StatusText.Text = string.Format(Strings.Kb_SendFailedFormat, ex.Message);
         }
     }
 
-    private void SetStatus(string msg) => StatusText.Text = msg;
-
-    /// <summary>双引号包裹并对设备 shell 的特殊字符转义（$ ` \ "）。</summary>
-    private static string QuoteText(string s)
+    private void SetStatus(string msg)
     {
-        var sb = new StringBuilder("\"");
-        foreach (var c in s)
-        {
-            sb.Append(c switch
-            {
-                '\\' => "\\\\",
-                '$' => "\\$",
-                '"' => "\\\"",
-                '`' => "\\`",
-                _ => c,
-            });
-        }
-        sb.Append('"');
-        return sb.ToString();
+        if (!_closed) StatusText.Text = msg;
+    }
+
+    /// <summary>
+    /// 格式化 `input text` 参数：Android `input text` 将 `%s` 解析为空格，
+    /// 再用 POSIX 单引号（ShellArg）包裹，避免设备端 sh 展开 `$`/`"`/`` ` ``/`\`。
+    /// </summary>
+    internal static string FormatInputTextArg(string s)
+    {
+        var encoded = s.Replace(" ", "%s");
+        return AdbService.ShellArg(encoded);
     }
 }

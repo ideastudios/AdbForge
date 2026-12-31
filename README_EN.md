@@ -10,7 +10,7 @@
 
 English | [简体中文](README.md)
 
-[![Version](https://img.shields.io/badge/version-0.2.1-409EFF?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-409EFF?style=flat-square)](../../releases)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=flat-square)](#-getting-started)
 [![.NET](https://img.shields.io/badge/.NET-8.0_WPF-512BD4?style=flat-square)](#%EF%B8%8F-build-from-source)

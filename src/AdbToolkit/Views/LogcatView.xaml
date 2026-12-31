@@ -28,27 +28,27 @@
 
                 <TextBlock Text="Buffer" VerticalAlignment="Center"
                            Margin="16,0,6,0" FontSize="12"
-                           Foreground="{StaticResource Text.Secondary}"/>
+                           Foreground="{DynamicResource Text.Secondary}"/>
                 <ComboBox ItemsSource="{Binding Buffers}"
                           SelectedItem="{Binding SelectedBuffer}"
                           Width="90" VerticalContentAlignment="Center"/>
 
                 <TextBlock Text="{x:Static res:Strings.Logcat_MinLevel}" VerticalAlignment="Center"
                            Margin="16,0,6,0" FontSize="12"
-                           Foreground="{StaticResource Text.Secondary}"/>
+                           Foreground="{DynamicResource Text.Secondary}"/>
                 <ComboBox ItemsSource="{Binding Levels}"
                           SelectedItem="{Binding SelectedLevel}"
                           Width="60" VerticalContentAlignment="Center"/>
 
                 <TextBlock Text="Tag" VerticalAlignment="Center"
                            Margin="16,0,6,0" FontSize="12"
-                           Foreground="{StaticResource Text.Secondary}"/>
+                           Foreground="{DynamicResource Text.Secondary}"/>
                 <TextBox Text="{Binding TagFilter, UpdateSourceTrigger=PropertyChanged}"
                          Width="130"/>
 
                 <TextBlock Text="{x:Static res:Strings.Logcat_Keyword}" VerticalAlignment="Center"
                            Margin="16,0,6,0" FontSize="12"
-                           Foreground="{StaticResource Text.Secondary}"/>
+                           Foreground="{DynamicResource Text.Secondary}"/>
                 <TextBox Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
                          Width="160"/>
 
@@ -95,31 +95,31 @@
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left"
                                        Text="{Binding Time}" Width="132"
-                                       Foreground="{StaticResource Text.Secondary}"/>
+                                       Foreground="{DynamicResource Text.Secondary}"/>
                             <TextBlock DockPanel.Dock="Left"
                                        Text="{Binding Pid}" Width="58"
-                                       Foreground="{StaticResource Text.Disabled}"/>
+                                       Foreground="{DynamicResource Text.Disabled}"/>
                             <TextBlock DockPanel.Dock="Left"
                                        Text="{Binding LevelText}" Width="24"
                                        FontWeight="Bold">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{StaticResource Log.I}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Log.I}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding LevelText}" Value="V">
-                                                <Setter Property="Foreground" Value="{StaticResource Log.V}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Log.V}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding LevelText}" Value="D">
-                                                <Setter Property="Foreground" Value="{StaticResource Log.D}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Log.D}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding LevelText}" Value="W">
-                                                <Setter Property="Foreground" Value="{StaticResource Log.W}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Log.W}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding LevelText}" Value="E">
-                                                <Setter Property="Foreground" Value="{StaticResource Log.E}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Log.E}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding LevelText}" Value="F">
-                                                <Setter Property="Foreground" Value="{StaticResource Log.F}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Log.F}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

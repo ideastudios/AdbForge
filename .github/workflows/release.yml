@@ -1,6 +1,6 @@
 name: Release
 
-# 推送版本 tag（如 v0.3.0）时自动发布；也可在 Actions 页手动触发
+# 推送版本 tag（如 v0.6.0）时自动发布；也可在 Actions 页手动触发
 on:
   push:
     tags:
@@ -8,11 +8,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,6 +23,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+
+      - name: Build & Test
+        run: dotnet test AdbToolkit.sln -c Release
 
       # tag 名去掉 v 前缀作为版本号（非 tag 手动触发时回退 0.0.0）
       - name: Compute version
@@ -36,6 +41,9 @@ jobs:
           dotnet publish src/AdbToolkit
           -c Release -r win-x64 --self-contained
           -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -p:DebugSymbols=false
           -p:Version=${{ steps.ver.outputs.version }}
 
       # 捆绑 Google 官方 platform-tools（adb + 依赖 dll + NOTICE），实现离线开箱即用
@@ -52,38 +60,45 @@ jobs:
           }
           Write-Host "bundled: $((Get-ChildItem "$publish/platform-tools" | ForEach-Object { $_.Name }) -join ', ')"
 
-      - name: Zip portable package
+      - name: Zip portable package & generate SHA256SUMS + latest.json
+        id: pkg
         shell: pwsh
         run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $repo = "${{ github.repository }}"
           New-Item dist -ItemType Directory -Force | Out-Null
+          $zipName = "AdbForge-$v-portable.zip"
+          $zipPath = "dist/$zipName"
           Compress-Archive `
             -Path "src/AdbToolkit/bin/Release/net8.0-windows/win-x64/publish/*" `
-            -DestinationPath "dist/AdbForge-${{ steps.ver.outputs.version }}-portable.zip" `
+            -DestinationPath $zipPath `
             -Force
+          $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "dist/SHA256SUMS.txt" -Value "$hash  $zipName" -Encoding ASCII
 
-      - name: Compute SHA256
-        id: sha
-        shell: pwsh
-        run: |
-          $zip = Get-ChildItem "dist/AdbForge-*-portable.zip" | Select-Object -First 1
-          $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash
-          "sha=$hash"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "zipname=$($zip.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $feed = [ordered]@{
+            version = $v
+            url     = "https://github.com/$repo/releases/download/v$v/$zipName"
+            sha256  = $hash
+            notes   = "See release page"
+          } | ConvertTo-Json -Compress
+          Set-Content -Path "dist/latest.json" -Value $feed -Encoding UTF8
 
-      # 更新源：把 latest.json 推到 feed 分支，
-      # 应用内「检查更新」的 URL 固定填：
-      #   https://raw.githubusercontent.com/<用户>/<仓库>/feed/latest.json
+          "sha=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zipname=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      # 更新源：把 dist/latest.json 推到 feed 分支
       - name: Update feed branch
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           V="${{ steps.ver.outputs.version }}"
-          mkdir feed-repo && cd feed-repo
+          mkdir feed-repo
+          cp dist/latest.json feed-repo/latest.json
+          cd feed-repo
           git init -b feed
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          printf '{"version":"%s","url":"https://github.com/%s/releases/download/v%s/AdbForge-%s-portable.zip","notes":"%s"}' \
-            "$V" "${{ github.repository }}" "$V" "$V" "See release page" > latest.json
           git add latest.json
           git commit -m "feed v$V"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
@@ -95,13 +110,14 @@ jobs:
         with:
           files: |
             dist/AdbForge-*-portable.zip
+            dist/SHA256SUMS.txt
             dist/latest.json
           body: |
             ## 卓匠 AdbForge ${{ steps.ver.outputs.version }}
 
             **下载**：下方 Assets 中的 zip，解压即用（自包含单文件，无需安装 .NET）
 
-            **SHA256**：`${{ steps.sha.outputs.sha }}`
+            **SHA256**：`${{ steps.pkg.outputs.sha }}`
 
             > 首次运行若出现 SmartScreen 提示，选择「更多信息 → 仍要运行」（未做代码签名，属正常现象）
           generate_release_notes: true

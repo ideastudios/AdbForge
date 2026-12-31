@@ -7,7 +7,7 @@
         MinHeight="150"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
-        Background="{StaticResource Bg.Window}">
+        Background="{DynamicResource Bg.Window}">
 
     <!-- 应用内确认框：跟随主题与语言，可带一个勾选项（如"保留数据"）。Esc / 关闭 = 取消。 -->
 

@@ -137,7 +137,7 @@ public class MoreToolsViewModel : BusyViewModel
 
         LogBufStartCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogStartAsync));
         LogBufStopCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogStopAsync));
-        LogBufPullCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogPullAsync));
+        LogBufPullCommand = new RelayCommand(async () => await RunBusyAsync(DeviceLogPullAsync, cancellable: true));
 
         // 换设备后输入法 / 用户 / 代理都是旧设备的，清掉重载
         DeviceStore.SelectionChanged += (oldSerial, newSerial) =>
@@ -243,17 +243,17 @@ public class MoreToolsViewModel : BusyViewModel
 
         Status = Strings.Common_Busy;
         _loadedSerial = serial;
-        await LoadImeAsync();
-        await LoadProxyAsync();
-        await LoadUsersAsync();
+        await LoadImeAsync(ct);
+        await LoadProxyAsync(ct);
+        await LoadUsersAsync(ct);
         await RefreshDeviceLogStateAsync(serial, ct);
     });
 
     // ---------- 输入法 ----------
 
-    private async Task LoadImeAsync()
+    private async Task LoadImeAsync(CancellationToken ct = default)
     {
-        var r = await RunShell("ime list -s");
+        var r = await RunShell("ime list -s", ct);
         Imes.Clear();
         foreach (var line in r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             Imes.Add(line.Trim());
@@ -262,9 +262,9 @@ public class MoreToolsViewModel : BusyViewModel
 
     // ---------- 代理 ----------
 
-    private async Task LoadProxyAsync()
+    private async Task LoadProxyAsync(CancellationToken ct = default)
     {
-        var r = await RunShell("settings get global http_proxy");
+        var r = await RunShell("settings get global http_proxy", ct);
         var value = r.StdOut.Trim();
         ProxyCurrent = value.Length == 0 || value == ":0" || value == "null"
             ? Strings.More_ProxyNotSet
@@ -274,10 +274,10 @@ public class MoreToolsViewModel : BusyViewModel
 
     // ---------- 多用户 ----------
 
-    private async Task LoadUsersAsync()
+    private async Task LoadUsersAsync(CancellationToken ct = default)
     {
-        var users = await RunShell("pm list users");
-        var current = await RunShell("am get-current-user");
+        var users = await RunShell("pm list users", ct);
+        var current = await RunShell("am get-current-user", ct);
         Users.Clear();
         foreach (var raw in users.StdOut.Split('\n'))
         {
@@ -306,7 +306,7 @@ public class MoreToolsViewModel : BusyViewModel
         var zip = Path.Combine(dir, $"bugreport_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
 
         Status = Strings.More_BugreportRunning;
-        var r = await AppSession.Adb.RunAsync($"bugreport {AdbService.ShellArg(zip)}", serial, ct);
+        var r = await AppSession.Adb.RunArgsAsync(["bugreport", zip], serial, ct, Timeout.InfiniteTimeSpan);
         BugreportPath = zip;
         if (r.Success)
             SetStatus(string.Format(Strings.More_BugreportSavedFormat, zip), StatusKind.Success);
@@ -316,9 +316,16 @@ public class MoreToolsViewModel : BusyViewModel
 
     private void OpenBugreportFolder()
     {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "AdbToolkit");
-        Directory.CreateDirectory(dir);
-        Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "AdbToolkit");
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            SetErrorFormat(Strings.Common_OpenFailedFormat, ex.Message);
+        }
     }
 
     // ---------- Sideload ----------
@@ -356,7 +363,7 @@ public class MoreToolsViewModel : BusyViewModel
         }
 
         Status = Strings.More_SideloadPushing;
-        var r = await AppSession.Adb.RunAsync($"sideload {AdbService.ShellArg(zip)}", serial, ct);
+        var r = await AppSession.Adb.RunArgsAsync(["sideload", zip], serial, ct, Timeout.InfiniteTimeSpan);
         if (r.Success)
             SetStatus(Strings.More_SideloadDone, StatusKind.Success);
         else
@@ -365,15 +372,17 @@ public class MoreToolsViewModel : BusyViewModel
 
     // ---------- 设备端后台日志 ----------
 
+    private const string DeviceLogPidFile = "/data/local/tmp/adbforge_bglog.pid";
+
     private async Task DeviceLogStartAsync()
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
 
         var buf = SelectedLogBuffer == "all" ? "-b all" : $"-b {SelectedLogBuffer}";
-        var r = await AppSession.Adb.RunShellAsync(
-            "sh -c 'nohup logcat -v time " + buf + " > /sdcard/adbtoolkit_logcat.txt 2>&1 &'", serial);
-        // nohup 起进程需要一点时间，立刻 pidof 会误判为没起来
+        await AppSession.Adb.RunShellAsync(
+            $"sh -c 'nohup logcat -v time {buf} > /sdcard/adbtoolkit_logcat.txt 2>&1 & echo $! > {DeviceLogPidFile}'", serial);
+        // nohup 起进程需要一点时间，立刻检查会误判为没起来
         await Task.Delay(600);
         var running = await RefreshDeviceLogStateAsync(serial);
         if (running)
@@ -386,7 +395,10 @@ public class MoreToolsViewModel : BusyViewModel
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
-        await AppSession.Adb.RunShellAsync("kill $(pidof logcat) 2>/dev/null", serial);
+        // 优先精准停止由本功能启动的 PID，避免误杀 Logcat 页面正在运行的 logcat 进程
+        await AppSession.Adb.RunShellAsync(
+            $"sh -c 'if [ -f {DeviceLogPidFile} ]; then kill $(cat {DeviceLogPidFile}) 2>/dev/null; rm -f {DeviceLogPidFile}; else pkill -f \"adbtoolkit_logcat.txt\" 2>/dev/null; fi'",
+            serial);
         var running = await RefreshDeviceLogStateAsync(serial);
         if (running)
             SetError(Strings.More_DeviceLogStopFailed);
@@ -394,22 +406,24 @@ public class MoreToolsViewModel : BusyViewModel
             SetStatus(Strings.More_DeviceLogStopped, StatusKind.Success);
     }
 
-    /// <summary>用 pidof 查设备端 logcat 是否在跑，刷新按钮状态（应用重启后也能恢复真实状态）。</summary>
+    /// <summary>检查记录的后台日志 PID 是否存活（应用重启后也能恢复真实状态）。</summary>
     private async Task<bool> RefreshDeviceLogStateAsync(string serial, CancellationToken ct = default)
     {
-        var r = await AppSession.Adb.RunShellAsync("pidof logcat", serial, ct);
-        IsDeviceLogRunning = r.StdOut.Trim().Length > 0;
+        var r = await AppSession.Adb.RunShellAsync(
+            $"sh -c 'if [ -f {DeviceLogPidFile} ]; then kill -0 $(cat {DeviceLogPidFile}) 2>/dev/null && echo RUNNING; fi'",
+            serial, ct);
+        IsDeviceLogRunning = r.StdOut.Contains("RUNNING", StringComparison.Ordinal);
         return IsDeviceLogRunning;
     }
 
-    private async Task DeviceLogPullAsync()
+    private async Task DeviceLogPullAsync(CancellationToken ct)
     {
         var serial = DeviceStore.SelectedSerial;
         if (serial is null) { Status = Strings.Common_SelectDeviceFirst; return; }
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "AdbToolkit");
         Directory.CreateDirectory(dir);
         var local = Path.Combine(dir, $"device_log_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        var r = await AppSession.Adb.PullAsync(serial, "/sdcard/adbtoolkit_logcat.txt", local);
+        var r = await AppSession.Adb.PullAsync(serial, "/sdcard/adbtoolkit_logcat.txt", local, ct);
         if (r.Success)
             SetStatus(string.Format(Strings.More_DeviceLogPulledFormat, local), StatusKind.Success);
         else

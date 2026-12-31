@@ -21,7 +21,7 @@
                     <StackPanel>
                         <TextBlock Text="{x:Static res:Strings.Settings_AdbConfigTitle}" Style="{StaticResource CardTitle}"/>
                         <TextBlock Text="{x:Static res:Strings.Settings_AdbPathLabel}" FontSize="11.5"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="0,0,0,4"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,0,0,4"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition/>
@@ -45,7 +45,7 @@
 
                         <TextBlock Text="{x:Static res:Strings.Settings_Notes}" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,4"/>
                         <TextBlock FontSize="11.5" TextWrapping="Wrap" LineHeight="19"
-                                   Foreground="{StaticResource Text.Secondary}"
+                                   Foreground="{DynamicResource Text.Secondary}"
                                    Text="{x:Static res:Strings.Settings_NotesText}"/>
                     </StackPanel>
                 </Border>
@@ -60,7 +60,7 @@
                                  AcceptsReturn="True"
                                  MinHeight="58"
                                  BorderThickness="0"
-                                 Background="{StaticResource Bg.Sunken}"/>
+                                 Background="{DynamicResource Bg.Sunken}"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button Content="{x:Static res:Strings.Settings_RefreshStats}" Style="{StaticResource BtnTool}"
                                     Command="{Binding RefreshCacheCommand}"/>
@@ -69,7 +69,7 @@
                             <Button Content="{x:Static res:Strings.Settings_ClearDeviceFiles}" Style="{StaticResource BtnTool}" Margin="8,0,0,0"
                                     Command="{Binding ClearDeviceFilesCommand}"/>
                         </StackPanel>
-                        <TextBlock FontSize="10.5" Foreground="{StaticResource Text.Secondary}"
+                        <TextBlock FontSize="10.5" Foreground="{DynamicResource Text.Secondary}"
                                    Margin="0,10,0,0" TextWrapping="Wrap"
                                    Text="{x:Static res:Strings.Settings_CacheHelpText}"/>
                     </StackPanel>
@@ -97,13 +97,13 @@
                         <TextBlock Text="{x:Static res:Strings.Settings_AppearanceTitle}" Style="{StaticResource CardTitle}"/>
 
                         <TextBlock Text="{x:Static res:Strings.Settings_ThemeLabel}" FontSize="11.5"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="0,0,0,4"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,0,0,4"/>
                         <ComboBox ItemsSource="{Binding Themes}"
                                   SelectedItem="{Binding SelectedTheme}"
                                   DisplayMemberPath="DisplayName"/>
 
                         <TextBlock Text="{x:Static res:Strings.Settings_LanguageLabel}" FontSize="11.5"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="0,10,0,4"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,10,0,4"/>
                         <ComboBox ItemsSource="{Binding Languages}"
                                   SelectedItem="{Binding SelectedLanguage}"
                                   DisplayMemberPath="DisplayName"/>
@@ -113,7 +113,7 @@
                                   Margin="0,12,0,0"/>
 
                         <TextBlock Text="{x:Static res:Strings.Settings_UpdateUrlLabel}" FontSize="11.5"
-                                   Foreground="{StaticResource Text.Secondary}" Margin="0,10,0,4"/>
+                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,10,0,4"/>
                         <TextBox Text="{Binding UpdateUrl, UpdateSourceTrigger=PropertyChanged}"
                                  FontFamily="Consolas" Margin="0,0,0,8"/>
 
@@ -126,7 +126,7 @@
                                     Command="{Binding OpenLogsCommand}"/>
                             <TextBlock Text="{Binding VersionText}" VerticalAlignment="Center"
                                        Margin="12,0,0,0" FontSize="11.5" FontWeight="SemiBold"
-                                       Foreground="{StaticResource Accent}"/>
+                                       Foreground="{DynamicResource Accent}"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -141,13 +141,13 @@
                                    VerticalAlignment="Center"/>
                             <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Static res:Strings.App_Title}" FontWeight="Bold" FontSize="14"
-                                           Foreground="{StaticResource Text.Primary}"/>
+                                           Foreground="{DynamicResource Text.Primary}"/>
                                 <TextBlock Text="{Binding VersionText}" FontSize="11.5"
-                                           Foreground="{StaticResource Accent}"/>
+                                           Foreground="{DynamicResource Accent}"/>
                             </StackPanel>
                         </StackPanel>
                         <TextBlock FontSize="11.5" TextWrapping="Wrap" LineHeight="19"
-                                   Foreground="{StaticResource Text.Secondary}"
+                                   Foreground="{DynamicResource Text.Secondary}"
                                    Text="{x:Static res:Strings.Settings_AboutText}"/>
                     </StackPanel>
                 </Border>

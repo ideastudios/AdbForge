@@ -12,7 +12,7 @@
 
 **面向 Android / AOSP 开发者的 Windows 桌面工具箱 —— 所有功能均基于 adb 命令，零外部依赖**
 
-[![Version](https://img.shields.io/badge/version-0.2.0-409EFF?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-409EFF?style=flat-square)](../../releases)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=flat-square)](#-快速开始)
 [![.NET](https://img.shields.io/badge/.NET-8.0_WPF-512BD4?style=flat-square)](#️-从源码构建)
@@ -175,7 +175,7 @@ dotnet build AdbToolkit.sln
 dotnet run --project src/AdbToolkit
 
 # 发布自包含单文件 + 便携 zip
-powershell -ExecutionPolicy Bypass -File scripts/publish.ps1 -Version 0.2.0
+powershell -ExecutionPolicy Bypass -File scripts/publish.ps1 -Version 0.6.0
 ```
 
 辅助脚本：

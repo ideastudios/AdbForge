@@ -6,7 +6,7 @@
         Width="440" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="{StaticResource Bg.Window}">
+        Background="{DynamicResource Bg.Window}">
     <StackPanel Margin="16">
         <TextBlock Text="{Binding Prompt}" FontSize="12" Margin="0,0,0,8"
                    TextWrapping="Wrap"/>

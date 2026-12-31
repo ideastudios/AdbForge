@@ -7,6 +7,14 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $Sdk -or -not (Test-Path $Sdk)) {
+    # 尝试从 adb 所在路径反推 SDK 根目录
+    $adbCmd = Get-Command adb -ErrorAction SilentlyContinue
+    if ($adbCmd) {
+        $candidate = Split-Path -Parent (Split-Path -Parent $adbCmd.Source)
+        if (Test-Path (Join-Path $candidate "build-tools")) { $Sdk = $candidate }
+    }
+}
 if (-not $Sdk -or -not (Test-Path $Sdk)) { throw "找不到 Android SDK，请用 -Sdk 指定目录（或设置 ANDROID_HOME）" }
 
 $javac = (Get-Command javac -ErrorAction SilentlyContinue).Source
@@ -18,10 +26,17 @@ $buildTools = Get-ChildItem (Join-Path $Sdk "build-tools") -Directory |
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 if (-not $buildTools) { throw "$Sdk\build-tools 下没有正式版本的 build-tools" }
 $d8 = Join-Path $buildTools.FullName "d8.bat"
+if (-not (Test-Path $d8)) { $d8 = Join-Path $buildTools.FullName "d8" }
 
-# helper 只用 API 28 及以前的公开接口，对着 28 编译可保证不误用更高版本的 API
+# 优先使用 android-28 避免误用高版本 API；若本地未装 28，则选已安装的最低 >= 28 版本
 $androidJar = Join-Path $Sdk "platforms\android-28\android.jar"
-if (-not (Test-Path $androidJar)) { throw "缺少 platforms\android-28\android.jar，请用 SDK Manager 安装" }
+if (-not (Test-Path $androidJar)) {
+    $plat = Get-ChildItem (Join-Path $Sdk "platforms") -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^android-(\d+)$' -and [int]$Matches[1] -ge 28 -and (Test-Path (Join-Path $_.FullName "android.jar")) } |
+        Sort-Object { [int]($_.Name -replace '^android-', '') } | Select-Object -First 1
+    if ($plat) { $androidJar = Join-Path $plat.FullName "android.jar" }
+}
+if (-not (Test-Path $androidJar)) { throw "缺少 platforms\android-28+ 下的 android.jar，请用 SDK Manager 安装" }
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $src = Join-Path $PSScriptRoot "AppInfoHelper.java"
@@ -32,7 +47,7 @@ $classes = Join-Path $work "classes"
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item $classes -ItemType Directory -Force | Out-Null
 
-Write-Host "==> javac（--release 8）" -ForegroundColor Cyan
+Write-Host "==> javac（--release 8, $androidJar）" -ForegroundColor Cyan
 & $javac --release 8 -encoding UTF-8 -classpath $androidJar -d $classes $src
 if ($LASTEXITCODE -ne 0) { throw "javac 失败" }
 

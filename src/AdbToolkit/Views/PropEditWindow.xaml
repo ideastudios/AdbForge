@@ -6,19 +6,19 @@
         Width="480" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="{StaticResource Bg.Window}">
+        Background="{DynamicResource Bg.Window}">
     <StackPanel Margin="16">
-        <TextBlock Text="{x:Static res:Strings.SysDbg_ColProp}" FontSize="11.5" Foreground="{StaticResource Text.Secondary}"/>
+        <TextBlock Text="{x:Static res:Strings.SysDbg_ColProp}" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}"/>
         <TextBox Text="{Binding PropKey, Mode=OneWay}" IsReadOnly="True"
                  FontFamily="Consolas" Margin="0,4,0,12"/>
 
-        <TextBlock Text="{x:Static res:Strings.PropEdit_NewValue}" FontSize="11.5" Foreground="{StaticResource Text.Secondary}"/>
+        <TextBlock Text="{x:Static res:Strings.PropEdit_NewValue}" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}"/>
         <TextBox x:Name="ValueBox"
                  Text="{Binding PropValue, UpdateSourceTrigger=PropertyChanged}"
                  FontFamily="Consolas" Margin="0,4,0,12"
                  KeyDown="ValueBox_KeyDown"/>
 
-        <TextBlock FontSize="10.5" Foreground="{StaticResource Status.Warn}" TextWrapping="Wrap"
+        <TextBlock FontSize="10.5" Foreground="{DynamicResource Status.Warn}" TextWrapping="Wrap"
                    Text="{x:Static res:Strings.PropEdit_Warning}"/>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
